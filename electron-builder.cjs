@@ -47,6 +47,7 @@ module.exports = {
   afterPack: "./scripts/afterPack.cjs",
   directories: { output: "release", buildResources: "build-resources" },
   mac: {
+    icon: "build-resources/icon.icns",
     target: [{ target: "dmg", arch: ["arm64", "x64"] }],
     category: "public.app-category.education",
     artifactName: "InnovaLearn-mac-${arch}.${ext}",
@@ -64,12 +65,15 @@ module.exports = {
   },
   dmg: { title: "InnovaLearn ${version}" },
   win: {
+    icon: "build-resources/icon.ico",
     target: [{ target: "nsis", arch: ["x64"] }],
     artifactName: "InnovaLearn-Setup-Windows.${ext}",
     // Windows Authenticode signing activates automatically when these are set.
     // (WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD — see README.)
   },
   nsis: {
+    installerIcon: "build-resources/icon.ico",
+    uninstallerIcon: "build-resources/icon.ico",
     oneClick: false,
     perMachine: false,
     allowToChangeInstallationDirectory: true,
