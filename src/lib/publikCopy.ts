@@ -37,9 +37,9 @@ export const cta = {
 };
 
 export const disclosure = {
-  title: "NitroAI uses publik API",
+  title: "InnovaLearn uses publik API",
   intro:
-    "NitroAI needs an AI model to work. By default it runs on publik API, so you can start right away without an account or a key.",
+    "InnovaLearn needs an AI model to work. By default it runs on publik API, so you can start right away without an account or a key.",
   costHeading: "Cost.",
   cost:
     "Every request is priced per use at 50% of the model's published list price, from your publik balance. A small free starter balance is added when you continue. Most people spend under $2 a month. You can see every charge in the app and at publikhq.com.",

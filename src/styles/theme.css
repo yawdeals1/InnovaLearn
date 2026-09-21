@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* NitroAI design tokens — semantic vars swap per theme via [data-theme] on <html>.
+/* InnovaLearn design tokens — semantic vars swap per theme via [data-theme] on <html>.
    Accent and geometry match docs/UI-SPEC.md; fonts substitute the commercial
    Clarika with Quicksand (headings/UI) + Nunito (long-form body). */
 
@@ -10,22 +10,22 @@
 
   --color-accent: #6923ff;
   --color-accent-hover: #5a1de0;
-  --color-accent-soft: var(--nitro-accent-soft);
-  --color-accent-softer: var(--nitro-accent-softer);
+  --color-accent-soft: var(--innova-accent-soft);
+  --color-accent-softer: var(--innova-accent-softer);
 
-  --color-bg: var(--nitro-bg);
-  --color-panel: var(--nitro-panel);
-  --color-card: var(--nitro-card);
-  --color-card-hover: var(--nitro-card-hover);
-  --color-edge: var(--nitro-edge);
-  --color-ink: var(--nitro-ink);
-  --color-ink-dim: var(--nitro-ink-dim);
-  --color-ink-faint: var(--nitro-ink-faint);
+  --color-bg: var(--innova-bg);
+  --color-panel: var(--innova-panel);
+  --color-card: var(--innova-card);
+  --color-card-hover: var(--innova-card-hover);
+  --color-edge: var(--innova-edge);
+  --color-ink: var(--innova-ink);
+  --color-ink-dim: var(--innova-ink-dim);
+  --color-ink-faint: var(--innova-ink-faint);
 
-  --color-callout-bg: var(--nitro-callout-bg);
-  --color-callout-ink: var(--nitro-callout-ink);
-  --color-success-soft: var(--nitro-success-soft);
-  --color-danger-soft: var(--nitro-danger-soft);
+  --color-callout-bg: var(--innova-callout-bg);
+  --color-callout-ink: var(--innova-callout-ink);
+  --color-success-soft: var(--innova-success-soft);
+  --color-danger-soft: var(--innova-danger-soft);
   --color-danger-ink: #dc2626;
 
   --radius-card: 1rem;
@@ -37,37 +37,37 @@
 
 :root,
 :root[data-theme="light"] {
-  --nitro-bg: #ffffff;
-  --nitro-panel: #fafafa;
-  --nitro-card: #ffffff;
-  --nitro-card-hover: #f6f4fb;
-  --nitro-edge: #e4e4e7;
-  --nitro-ink: #27272a;
-  --nitro-ink-dim: #71717a;
-  --nitro-ink-faint: #a1a1aa;
-  --nitro-accent-soft: #dcc8fb;
-  --nitro-accent-softer: #f3ecfd;
-  --nitro-callout-bg: #faf3cd;
-  --nitro-callout-ink: #8a6d1a;
-  --nitro-danger-soft: #fde3dd;
-  --nitro-success-soft: #d3ecc9;
+  --innova-bg: #ffffff;
+  --innova-panel: #fafafa;
+  --innova-card: #ffffff;
+  --innova-card-hover: #f6f4fb;
+  --innova-edge: #e4e4e7;
+  --innova-ink: #27272a;
+  --innova-ink-dim: #71717a;
+  --innova-ink-faint: #a1a1aa;
+  --innova-accent-soft: #dcc8fb;
+  --innova-accent-softer: #f3ecfd;
+  --innova-callout-bg: #faf3cd;
+  --innova-callout-ink: #8a6d1a;
+  --innova-danger-soft: #fde3dd;
+  --innova-success-soft: #d3ecc9;
 }
 
 :root[data-theme="dark"] {
-  --nitro-bg: #18181b;
-  --nitro-panel: #1f1f23;
-  --nitro-card: #232327;
-  --nitro-card-hover: #2a2a30;
-  --nitro-edge: #33333a;
-  --nitro-ink: #f4f4f5;
-  --nitro-ink-dim: #a1a1aa;
-  --nitro-ink-faint: #71717a;
-  --nitro-accent-soft: #4c2a99;
-  --nitro-accent-softer: #2c2140;
-  --nitro-callout-bg: #3a3423;
-  --nitro-callout-ink: #e6cf6b;
-  --nitro-danger-soft: #46262a;
-  --nitro-success-soft: #24371f;
+  --innova-bg: #18181b;
+  --innova-panel: #1f1f23;
+  --innova-card: #232327;
+  --innova-card-hover: #2a2a30;
+  --innova-edge: #33333a;
+  --innova-ink: #f4f4f5;
+  --innova-ink-dim: #a1a1aa;
+  --innova-ink-faint: #71717a;
+  --innova-accent-soft: #4c2a99;
+  --innova-accent-softer: #2c2140;
+  --innova-callout-bg: #3a3423;
+  --innova-callout-ink: #e6cf6b;
+  --innova-danger-soft: #46262a;
+  --innova-success-soft: #24371f;
 }
 
 html,
@@ -78,8 +78,8 @@ body,
 
 body {
   font-family: var(--font-body);
-  background: var(--nitro-bg);
-  color: var(--nitro-ink);
+  background: var(--innova-bg);
+  color: var(--innova-ink);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   user-select: none;
@@ -107,75 +107,75 @@ textarea,
 
 /* Rendered markdown (chat answers). Gives block spacing/typography without a
    prose plugin. */
-.prose-nitro > * + * {
+.prose-innova > * + * {
   margin-top: 0.55rem;
 }
-.prose-nitro h1,
-.prose-nitro h2,
-.prose-nitro h3 {
+.prose-innova h1,
+.prose-innova h2,
+.prose-innova h3 {
   font-family: var(--font-display);
   font-weight: 700;
   margin-top: 0.9rem;
   line-height: 1.3;
 }
-.prose-nitro h1 {
+.prose-innova h1 {
   font-size: 1.25rem;
 }
-.prose-nitro h2 {
+.prose-innova h2 {
   font-size: 1.1rem;
 }
-.prose-nitro h3 {
+.prose-innova h3 {
   font-size: 1rem;
 }
-.prose-nitro ul {
+.prose-innova ul {
   list-style: disc;
   padding-left: 1.25rem;
 }
-.prose-nitro ol {
+.prose-innova ol {
   list-style: decimal;
   padding-left: 1.25rem;
 }
-.prose-nitro li {
+.prose-innova li {
   margin-top: 0.2rem;
 }
-.prose-nitro strong {
+.prose-innova strong {
   font-weight: 700;
 }
-.prose-nitro a {
+.prose-innova a {
   color: var(--color-accent);
   text-decoration: underline;
 }
-.prose-nitro code {
-  background: var(--nitro-panel);
+.prose-innova code {
+  background: var(--innova-panel);
   padding: 0.1em 0.35em;
   border-radius: 0.3rem;
   font-size: 0.85em;
 }
-.prose-nitro pre {
-  background: var(--nitro-panel);
-  border: 1px solid var(--nitro-edge);
+.prose-innova pre {
+  background: var(--innova-panel);
+  border: 1px solid var(--innova-edge);
   border-radius: 0.6rem;
   padding: 0.75rem;
   overflow-x: auto;
 }
-.prose-nitro pre code {
+.prose-innova pre code {
   background: none;
   padding: 0;
 }
-.prose-nitro table {
+.prose-innova table {
   border-collapse: collapse;
   width: 100%;
 }
-.prose-nitro th,
-.prose-nitro td {
-  border: 1px solid var(--nitro-edge);
+.prose-innova th,
+.prose-innova td {
+  border: 1px solid var(--innova-edge);
   padding: 0.35rem 0.6rem;
   text-align: left;
 }
-.prose-nitro blockquote {
+.prose-innova blockquote {
   border-left: 3px solid color-mix(in srgb, var(--color-accent) 60%, transparent);
   padding-left: 0.9rem;
-  color: var(--nitro-ink-dim);
+  color: var(--innova-ink-dim);
   font-style: italic;
 }
 /* KaTeX: let long display equations scroll instead of overflowing the bubble. */

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">InnovaLearn icon</title>
+  <rect width="1024" height="1024" rx="210" fill="#6923ff"/>
+  <path d="M180 270c105-18 211 0 308 63v416c-97-63-203-81-308-63V270Z" fill="#fff"/>
+  <path d="M844 270c-105-18-211 0-308 63v416c97-63 203-81 308-63V270Z" fill="#fff"/>
+  <path d="M232 361c75-7 142 8 205 39M232 441c75-7 142 8 205 39M232 521c75-7 142 8 205 39M792 361c-75-7-142 8-205 39M792 441c-75-7-142 8-205 39M792 521c-75-7-142 8-205 39" fill="none" stroke="#cdb4ff" stroke-width="23" stroke-linecap="round"/>
+  <path d="M512 343v420" stroke="#d8c5ff" stroke-width="18" stroke-linecap="round"/>
+</svg>

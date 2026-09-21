@@ -27,8 +27,8 @@ export default defineConfig(async () => ({
         }
       : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
+      // 3. avoid watching native sources and generated Electron installers
+      ignored: ["**/src-tauri/**", "**/release/**"],
     },
   },
 }));

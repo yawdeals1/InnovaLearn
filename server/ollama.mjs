@@ -53,7 +53,7 @@ const OLLAMA_DARWIN_TGZ =
    automatic path must end with this, so the setup modal ("Try again" / "Use a
    cloud key instead") is never a dead end that just shows a status code. */
 const MANUAL_INSTALL_HINT =
-  "Install Ollama from https://ollama.com/download, then reopen NitroAI (or use a cloud key instead).";
+  "Install Ollama from https://ollama.com/download, then reopen InnovaLearn (or use a cloud key instead).";
 
 /* `detail` (an HTTP status, or a network error) is kept for bug reports, but it
    is never the whole message — the user needs to know what to DO. */
@@ -72,7 +72,7 @@ async function fetchArchive(onLog) {
   let detail = "unknown error";
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const res = await fetch(OLLAMA_DARWIN_TGZ, { headers: { "user-agent": "NitroAI" } });
+      const res = await fetch(OLLAMA_DARWIN_TGZ, { headers: { "user-agent": "InnovaLearn" } });
       if (res.ok) return res;
       detail = `HTTP ${res.status}`;
     } catch (err) {
@@ -193,7 +193,7 @@ async function ensureServing(bin, appOrigin, onLog) {
     serveProc = null;
   });
   if (!(await waitUntilServing())) {
-    throw new Error("Ollama started but isn't responding. Try reopening NitroAI.");
+    throw new Error("Ollama started but isn't responding. Try reopening InnovaLearn.");
   }
 }
 

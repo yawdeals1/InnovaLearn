@@ -60,7 +60,7 @@ describe("Settings — publik API", () => {
     await waitFor(() => expect(input.value).toBe("sk-user-key"));
 
     await user.click(await screen.findByRole("button", { name: "publik API" }));
-    expect(await screen.findByRole("heading", { name: "NitroAI uses publik API" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "InnovaLearn uses publik API" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Use my own key instead" }));
 
     const again = (await screen.findByPlaceholderText(/pk_… \(publik API\)/)) as HTMLInputElement;

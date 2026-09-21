@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Cloud, Cpu, KeyRound, PenLine, Zap } from "lucide-react";
+import { Cloud, Cpu, KeyRound, Zap } from "lucide-react";
+import brandIcon from "../assets/branding/innovalearn-icon.svg";
 import { detectProvider, saveApiKey } from "../lib/engine/keys";
 import { getEnginePrefs } from "../lib/prefs";
 import { localSetupStatus } from "../lib/localSetup";
@@ -120,8 +121,8 @@ export default function Onboarding() {
     return (
       <div className="flex h-full flex-col items-center justify-center bg-bg px-6">
         <div className="flex items-center gap-2">
-          <PenLine className="size-7 text-accent" />
-          <span className="font-display text-2xl font-bold tracking-tight">nitro ai</span>
+          <img src={brandIcon} alt="" className="size-7" />
+          <span className="font-display text-2xl font-bold tracking-tight">InnovaLearn</span>
         </div>
         <div className="mt-8 w-full max-w-3xl">
           <PublikWelcomeCard status={provisioned} onLink={() => enter("publik")} onLater={() => enter("publik")} />
@@ -133,9 +134,10 @@ export default function Onboarding() {
   return (
     <div className="flex h-full flex-col items-center justify-center bg-bg px-6">
       <div className="flex items-center gap-2">
-        <PenLine className="size-7 text-accent" />
-        <span className="font-display text-2xl font-bold tracking-tight">nitro ai</span>
+        <img src={brandIcon} alt="" className="size-7" />
+        <span className="font-display text-2xl font-bold tracking-tight">InnovaLearn</span>
       </div>
+      <p className="mt-2 text-sm font-semibold tracking-wide text-ink-dim">Study. Understand. Remember.</p>
       <h1 className="mt-6 text-center font-display text-4xl font-bold">
         How do you want your AI to run?
       </h1>
@@ -167,7 +169,7 @@ export default function Onboarding() {
           onClick={() => setMode("cloud")}
           icon={Cloud}
           title={publikOffered ? "Use my own key" : "Bring your own key"}
-          body="Use your OpenAI or Anthropic key for the highest-quality notes, quizzes, chat, and voices. You pay your provider directly — no NitroAI subscription, ever."
+          body="Use your OpenAI or Anthropic key for the highest-quality notes, quizzes, chat, and voices. You pay your provider directly — no InnovaLearn subscription, ever."
         />
       </div>
 

@@ -19,5 +19,5 @@ const { url } = await startServer({
   publik: { token: process.env.PUBLIK_APP_TOKEN ?? null, appVersion: "dev" },
 });
 
-console.log(`NitroAI server running at ${url}`);
+console.log(`InnovaLearn server running at ${url}`);
 console.log("Open that URL in your browser, or run the desktop shell with `npm run app`.");

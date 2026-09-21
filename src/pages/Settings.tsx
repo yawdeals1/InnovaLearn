@@ -27,8 +27,8 @@ import type { EngineMode } from "../lib/types";
 
 const DATA_FOLDER =
   typeof navigator !== "undefined" && navigator.platform.startsWith("Win")
-    ? "%APPDATA%\\NitroAI"
-    : "~/Library/Application Support/NitroAI";
+    ? "%APPDATA%\\InnovaLearn"
+    : "~/Library/Application Support/InnovaLearn";
 
 /* The embedding model is never chat-selectable, so it's filtered out of the
    "already downloaded" list below. */
@@ -298,7 +298,7 @@ export default function Settings() {
                 <p className="mt-1 text-sm text-ink-faint">
                   Note generation, flashcards, quizzes, and chat run on this device
                   via Ollama. Pick any model you've already pulled, or download a
-                  different one — your choice is remembered, so NitroAI won't ask
+                  different one — your choice is remembered, so InnovaLearn won't ask
                   you to download a model again next time.
                 </p>
 
@@ -352,7 +352,7 @@ export default function Settings() {
               Your data
             </h2>
             <p className="mt-1 text-sm text-ink-faint">
-              NitroAI is free and open source (AGPL-3.0). Your notes are yours —
+              InnovaLearn is free and open source (AGPL-3.0). Your notes are yours —
               export any single note as Markdown, PDF, or Word from its menu, or
               export everything at once here. Nothing is ever locked behind a paywall.
             </p>
@@ -365,7 +365,7 @@ export default function Settings() {
                     return;
                   }
                   const all = notes.map((n) => exportMarkdown(n)).join("\n\n---\n\n");
-                  downloadText("nitroai-notes.md", all, "text/markdown");
+                  downloadText("innovalearn-notes.md", all, "text/markdown");
                   setExportMsg(`Exported ${notes.length} note${notes.length > 1 ? "s" : ""}.`);
                 }}
                 className="rounded-xl border border-edge bg-panel px-4 py-2 text-sm font-semibold shadow-soft hover:bg-card-hover"

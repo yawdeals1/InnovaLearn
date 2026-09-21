@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/* "how tf do i connect whisper ai to nitro" — there is no separate Whisper
+/* "how tf do i connect whisper ai to the app" — there is no separate Whisper
    setting to connect; local mode simply can't transcribe yet, and the only
    real path is adding a cloud key. This used to be discoverable only as a
    failure message AFTER attempting an upload. These tests pin the upfront

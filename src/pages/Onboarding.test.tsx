@@ -157,7 +157,7 @@ describe("Onboarding — publik API default", () => {
     expect(await screen.findByRole("button", { name: /Recommended/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Fully local/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Use my own key Use your OpenAI/ })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "NitroAI uses publik API" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "InnovaLearn uses publik API" })).toBeInTheDocument();
     // The rate sentence is on the card AND in the disclosure; the sheet adds the data-path sentence.
     expect(screen.getAllByText(/priced per use at 50% of the model's published list price/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/Most people spend under \$2 a month/).length).toBeGreaterThanOrEqual(2);

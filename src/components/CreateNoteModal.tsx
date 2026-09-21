@@ -119,7 +119,7 @@ export default function CreateNoteModal({
                     <>
                       Local mode can't transcribe audio yet — there's no separate
                       "Whisper" setting to connect. Add an OpenAI key in Settings (or
-                      switch to publik API) and NitroAI transcribes automatically.
+                      switch to publik API) and InnovaLearn transcribes automatically.
                     </>
                   )}
                 </span>

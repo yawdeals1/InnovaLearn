@@ -34,13 +34,14 @@ export const DEFAULT_MODELS = { fast: "publik-fast", balanced: "publik-balanced"
 export const KEY_FORMAT = /^pk_(live|test)_[a-z0-9]{12}_[a-z0-9]{32}$/;
 
 export function credentialPath(platform = process.platform, env = process.env, home = os.homedir()) {
+  const paths = platform === "win32" ? path.win32 : path.posix;
   const dir =
     platform === "darwin"
-      ? path.join(home, "Library", "Application Support", "publik", "apps")
+      ? paths.join(home, "Library", "Application Support", "publik", "apps")
       : platform === "win32"
-        ? path.join(env.LOCALAPPDATA ?? path.join(home, "AppData", "Local"), "publik", "apps")
-        : path.join(env.XDG_CONFIG_HOME ?? path.join(home, ".config"), "publik", "apps");
-  return path.join(dir, `${APP_SLUG}.json`);
+        ? paths.join(env.LOCALAPPDATA ?? paths.join(home, "AppData", "Local"), "publik", "apps")
+        : paths.join(env.XDG_CONFIG_HOME ?? paths.join(home, ".config"), "publik", "apps");
+  return paths.join(dir, `${APP_SLUG}.json`);
 }
 
 /* The app token: electron-builder's extraMetadata puts it in the packaged
@@ -141,7 +142,7 @@ export async function provision({
         os: contractOs(platform),
         os_version: String(osVersion).slice(0, 64),
         arch,
-        device_name: String(deviceName || "NitroAI").slice(0, 120),
+        device_name: String(deviceName || "InnovaLearn").slice(0, 120),
         install_id: id,
         disclosure_version: disclosureVersion,
         dialects: ["chat_completions"],

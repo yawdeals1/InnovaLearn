@@ -5,10 +5,10 @@ import {
   ChevronsRight,
   Home,
   Palette,
-  PenLine,
   Settings as SettingsIcon,
 } from "lucide-react";
 import { toggleTheme } from "../lib/theme";
+import brandIcon from "../assets/branding/innovalearn-icon.svg";
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: Home },
@@ -28,9 +28,9 @@ export default function AppShell() {
         <div className="flex items-center justify-between px-4 py-5">
           {!collapsed && (
             <div className="flex items-center gap-2">
-              <PenLine className="size-5 text-accent" />
+              <img src={brandIcon} alt="" className="size-6" />
               <span className="font-display text-lg font-semibold tracking-tight">
-                nitro ai
+                InnovaLearn
               </span>
             </div>
           )}
