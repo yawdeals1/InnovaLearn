@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
-  <title id="title">InnovaLearn icon</title>
-  <rect width="1024" height="1024" rx="210" fill="#6923ff"/>
-  <path d="M180 270c105-18 211 0 308 63v416c-97-63-203-81-308-63V270Z" fill="#fff"/>
-  <path d="M844 270c-105-18-211 0-308 63v416c97-63 203-81 308-63V270Z" fill="#fff"/>
-  <path d="M232 361c75-7 142 8 205 39M232 441c75-7 142 8 205 39M232 521c75-7 142 8 205 39M792 361c-75-7-142 8-205 39M792 441c-75-7-142 8-205 39M792 521c-75-7-142 8-205 39" fill="none" stroke="#cdb4ff" stroke-width="23" stroke-linecap="round"/>
-  <path d="M512 343v420" stroke="#d8c5ff" stroke-width="18" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-labelledby="title">
+<title id="title">InnovaLearn recall loop icon</title>
+<rect x="1" y="1" width="22" height="22" rx="5" fill="#6923FF"/>
+<path d="M6 17.8C3.7 16.5 3.2 13.5 3.9 10.5C4.6 7.5 6.8 5.1 9.8 4.1M16.4 5.7C19.2 7 20.6 9.8 20.1 13C19.7 16.1 17.8 18.3 14.7 19.4" fill="none" stroke="#C9B2FF" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M8.5 6.9H14L16.7 9.6V15.8Q16.7 17.2 15.3 17.2H8.5Q7.1 17.2 7.1 15.8V8.3Q7.1 6.9 8.5 6.9Z" fill="#FFFFFF"/>
+<path d="M14 6.9V8.9Q14 9.6 14.7 9.6H16.7Z" fill="#DDD0FF"/>
+<circle cx="11.7" cy="12.3" r="1.45" fill="#6923FF"/>
 </svg>

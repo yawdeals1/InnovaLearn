@@ -29,8 +29,8 @@ export default function AppShell() {
           {!collapsed && (
             <div className="flex items-center gap-2">
               <img src={brandIcon} alt="" className="size-6" />
-              <span className="font-display text-lg font-semibold tracking-tight">
-                InnovaLearn
+              <span className="font-body text-lg font-bold tracking-tight">
+                Innova<span className="font-extrabold text-accent">Learn</span>
               </span>
             </div>
           )}

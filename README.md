@@ -2,6 +2,11 @@
 
 Study. Understand. Remember.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/assets/branding/innovalearn-logo-dark.svg" />
+  <img alt="InnovaLearn logo and tagline" src="src/assets/branding/innovalearn-logo.svg" width="600" />
+</picture>
+
 ## Overview
 
 InnovaLearn is a local-first AI study application that turns learning material into notes, flashcards, quizzes, and study chat. The Electron desktop app is the primary packaged experience. It runs a small Node server on your computer for local file processing, YouTube extraction, Ollama management, and provider proxying. Study data stays in a local IndexedDB database.

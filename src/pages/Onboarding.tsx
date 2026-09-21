@@ -122,7 +122,7 @@ export default function Onboarding() {
       <div className="flex h-full flex-col items-center justify-center bg-bg px-6">
         <div className="flex items-center gap-2">
           <img src={brandIcon} alt="" className="size-7" />
-          <span className="font-display text-2xl font-bold tracking-tight">InnovaLearn</span>
+          <span className="font-body text-2xl font-bold tracking-tight">Innova<span className="font-extrabold text-accent">Learn</span></span>
         </div>
         <div className="mt-8 w-full max-w-3xl">
           <PublikWelcomeCard status={provisioned} onLink={() => enter("publik")} onLater={() => enter("publik")} />
@@ -135,7 +135,7 @@ export default function Onboarding() {
     <div className="flex h-full flex-col items-center justify-center bg-bg px-6">
       <div className="flex items-center gap-2">
         <img src={brandIcon} alt="" className="size-7" />
-        <span className="font-display text-2xl font-bold tracking-tight">InnovaLearn</span>
+        <span className="font-body text-2xl font-bold tracking-tight">Innova<span className="font-extrabold text-accent">Learn</span></span>
       </div>
       <p className="mt-2 text-sm font-semibold tracking-wide text-ink-dim">Study. Understand. Remember.</p>
       <h1 className="mt-6 text-center font-display text-4xl font-bold">
