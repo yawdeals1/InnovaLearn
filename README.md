@@ -52,7 +52,7 @@ Provider choice does not create an InnovaLearn account or move the study databas
 
 ## Local AI with Ollama
 
-Choose **Fully local** during setup or in Settings. On Windows, install [Ollama](https://ollama.com/download) first; the upstream automatic Ollama setup is currently aimed at macOS. Model downloads and inference occur on the computer. Some audio and podcast capabilities require an external provider.
+Choose **Fully local** during setup or in Settings. On Windows, install [Ollama](https://ollama.com/download) first; the upstream automatic Ollama setup is currently aimed at macOS. Podcasts use Kokoro voices on the computer. The first recording downloads the Kokoro model, and later recordings can use the cached model. Local audio transcription still requires an external provider.
 
 ## Installation
 
@@ -105,6 +105,8 @@ public/                 Browser favicon
 ## Local storage
 
 Notes and other study records use IndexedDB. Existing database and browser localStorage names still contain `nitroai` so prior local data and preferences remain compatible at the same origin. API keys remain in the existing local key storage. This fork does not add a hosted database or synchronization.
+
+The Windows desktop app uses `%APPDATA%\innovalearn` and `http://127.0.0.1:41763` for its browser storage. Close an installed InnovaLearn window before launching `npm run app` from this repository. The desktop app now stops with an error if that port is occupied; it will not open a separate, empty workspace on another port. A browser opened through `npm run dev` has its own browser profile and origin, so its notes are separate from the desktop app.
 
 Changing the Electron product name and app identifier can create a new operating-system application data directory. Existing NitroAI desktop data is not deleted or migrated automatically. Back up or export it before switching installations; a future migration should be tested separately. The optional publik credential keeps its existing `publik/apps/nitroai.json` filename and upstream app slug for provider compatibility.
 

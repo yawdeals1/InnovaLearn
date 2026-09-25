@@ -9,6 +9,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { startServer } from "./httpServer.mjs";
+import { validateYouTubeUrl } from "./ytdlp.mjs";
 import { DISCLOSURE_VERSION, readCredentialFile } from "./publik.mjs";
 
 const TOKEN = "pat_nitroai_k3m9x2q7v5n8r4t6w1y0z2b5c8d1f4g7";
@@ -107,6 +108,22 @@ async function boot(publik = {}) {
   base = app.url;
 }
 
+/* Raw request so tests can set the Origin/Host headers a real browser would. */
+function rawRequest(path, headers) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(path, base);
+    const req = http.request(
+      { host: url.hostname, port: url.port, path, method: "GET", headers },
+      (res) => {
+        res.resume();
+        resolve(res);
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
+}
+
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "nitroai-server-"));
   fs.mkdirSync(path.join(dir, "dist"));
@@ -116,7 +133,7 @@ beforeEach(() => {
   gateway.route = defaultRoute;
 });
 afterEach(async () => {
-  await new Promise((r) => app?.server.close(r));
+  if (app) await new Promise((r) => app.server.close(r));
   app = null;
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -376,6 +393,33 @@ describe("server basics", () => {
     expect((await fetch(`${base}/api/publik/nope`)).status).toBe(404);
   });
 
+  it("rejects cross-origin and rebinding requests but serves the local origin", async () => {
+    await boot();
+    expect((await fetch(`${base}/api/health`)).status).toBe(200);
+
+    // A malicious page's cross-origin fetch: Origin points at an attacker site.
+    const evil = await rawRequest("/api/health", { origin: "http://evil.example" });
+    expect(evil.statusCode).toBe(403);
+
+    // DNS rebinding: no Origin (a navigation), but Host is an attacker domain.
+    const rebound = await rawRequest("/api/health", { host: "attacker.example" });
+    expect(rebound.statusCode).toBe(403);
+
+    // The renderer's own origin is allowed.
+    const local = await rawRequest("/api/health", { origin: `http://127.0.0.1:${app.port}` });
+    expect(local.statusCode).toBe(200);
+    const localhost = await rawRequest("/api/health", { origin: `http://localhost:${app.port}` });
+    expect(localhost.statusCode).toBe(200);
+  });
+
+  it("rejects a malformed %-escape URL instead of crashing", async () => {
+    await boot();
+    const res = await rawRequest("/%zz");
+    // No crash: the request is answered (SPA fallback) rather than thrown out
+    // of the request handler as an uncaught exception.
+    expect([200, 403]).toContain(res.statusCode);
+  });
+
   it("ports: falls through a taken candidate to the next one", async () => {
     const blocker = net.createServer();
     await new Promise((r) => blocker.listen(0, "127.0.0.1", r));
@@ -387,5 +431,33 @@ describe("server basics", () => {
     } finally {
       blocker.close();
     }
+  });
+
+it("a single desktop port fails when occupied instead of opening an empty origin", async () => {
+    const blocker = net.createServer();
+    await new Promise((r) => blocker.listen(0, "127.0.0.1", r));
+    const taken = blocker.address().port;
+    try {
+      await expect(startServer({
+        distDir: path.join(dir, "dist"),
+        binDir: path.join(dir, "bin"),
+        ports: [taken],
+      })).rejects.toMatchObject({ code: "EADDRINUSE" });
+    } finally {
+      blocker.close();
+    }
+  });
+});
+
+describe("validateYouTubeUrl", () => {
+  it("accepts YouTube hosts and rejects everything else", () => {
+    expect(validateYouTubeUrl("https://www.youtube.com/watch?v=abc")).toBe("https://www.youtube.com/watch?v=abc");
+    expect(validateYouTubeUrl("https://youtu.be/abc")).toBe("https://youtu.be/abc");
+    expect(validateYouTubeUrl("http://m.youtube.com/watch?v=abc")).toBe("http://m.youtube.com/watch?v=abc");
+
+    expect(() => validateYouTubeUrl("http://169.254.169.254/latest/meta-data/")).toThrow("Only YouTube links");
+    expect(() => validateYouTubeUrl("https://evil.example/")).toThrow("Only YouTube links");
+    expect(() => validateYouTubeUrl("file:///etc/passwd")).toThrow("Only YouTube links");
+    expect(() => validateYouTubeUrl("not a url")).toThrow("Only YouTube links");
   });
 });

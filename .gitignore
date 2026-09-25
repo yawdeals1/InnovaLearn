@@ -28,5 +28,7 @@ target
 .DS_Store
 # electron-builder output
 release/
+release-*/
+recovery-backup/
 # private UI reference material - never commit
 docs/ui-reference/

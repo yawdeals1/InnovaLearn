@@ -192,25 +192,116 @@ export function chatSystem(noteTitle: string, sourceText: string): string {
 
 /* ---- Podcast ------------------------------------------------------------ */
 
-const PODCAST_TARGET: Record<string, number> = {
-  short: 12,
-  medium: 24,
-  long: 40,
+/* A podcast is written in segments so a long episode never has to fit in one
+   model reply (a single structured call tops out at a few thousand output
+   tokens, i.e. a couple of minutes of audio). Spoken English runs ~150 words a
+   minute, so words-per-segment x segments sets the episode length. */
+export const PODCAST_PLAN: Record<
+  "short" | "medium" | "long",
+  { minutes: number; segments: number; wordsPerSegment: number }
+> = {
+  short: { minutes: 6, segments: 2, wordsPerSegment: 450 },
+  medium: { minutes: 15, segments: 5, wordsPerSegment: 450 },
+  long: { minutes: 25, segments: 8, wordsPerSegment: 470 },
 };
 
-export function podcastSystem(length: "short" | "medium" | "long"): string {
-  const lines = PODCAST_TARGET[length];
+const PODCAST_STYLE = [
+  "STYLE — a relaxed, conversational deep-dive between two co-hosts, the way",
+  "a great audio-overview show sounds. This is NOT an interview or a Q&A:",
+  "- Both hosts know the material and explore it together. `host` tends to",
+  "  steer and frame; `guest` is an equal co-host who adds insights, examples,",
+  "  connections, and occasional friendly pushback — not someone who only asks.",
+  "- At most one turn in four should be a question, and never a bare",
+  "  'What is X?' followed by a definition. Avoid 'Great question'.",
+  "- Vary turn length a lot: some turns are 3-6 sentence explanations or",
+  "  stories, others are quick reactions ('Right.', 'Oh, that's wild.',",
+  "  'Wait, so that means...'). Hosts build on and finish each other's",
+  "  thoughts, react to what was just said, and riff naturally.",
+  "- Use vivid analogies, concrete real-world examples, 'why this matters'",
+  "  moments, and light humor. Spoken language, contractions, the odd natural",
+  "  'you know' or 'I mean' — but never read out lists or headings.",
+  "- Stay accurate to the source material; go deep rather than skimming.",
+].join("\n");
+
+const PODCAST_SPOKEN = [
+  "For EACH line also provide a `spoken` field: the same content rewritten for",
+  "text-to-speech — expand abbreviations, spell out symbols and equations in",
+  "words, and phonetically respell hard/foreign/technical terms so a TTS voice",
+  "pronounces them correctly (e.g. 'DLENA' -> 'duh-LAY-nuh'). The `text` field",
+  "keeps the original readable version.",
+].join("\n");
+
+export function podcastOutlineSystem(length: "short" | "medium" | "long"): string {
+  const { minutes, segments } = PODCAST_PLAN[length];
   return [
-    "Write a two-host audio dialogue that teaches the source material, like a",
-    "study podcast. host = the explainer, guest = the curious learner who asks",
-    "good questions. Natural, engaging, accurate. Cover the key ideas.",
-    `Aim for about ${lines} turns total.`,
-    "For EACH line also provide a `spoken` field: the same content rewritten for",
-    "text-to-speech — expand abbreviations, spell out symbols and equations in",
-    "words, and phonetically respell hard/foreign/technical terms so a TTS voice",
-    "pronounces them correctly (e.g. 'DLENA' -> 'duh-LAY-nuh'). The `text` field",
-    "keeps the original readable version.",
+    `Plan a roughly ${minutes}-minute two-host podcast episode that teaches the`,
+    `source material. Split it into exactly ${segments} consecutive segments that`,
+    "together cover all the important ideas in a natural narrative arc: hook and",
+    "big picture first, then the core ideas in depth, then implications and",
+    "takeaways. For each segment give a short title and 3-6 specific talking",
+    "points drawn from the source (facts, examples, mechanisms, surprises).",
+    "Do not repeat material across segments.",
   ].join("\n");
+}
+
+export const podcastOutlineSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["segments"],
+  properties: {
+    segments: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["title", "points"],
+        properties: {
+          title: { type: "string" },
+          points: { type: "array", items: { type: "string" } },
+        },
+      },
+    },
+  },
+} as const;
+
+export function podcastSystem(
+  length: "short" | "medium" | "long",
+  segment: { index: number; total: number; title: string; points: string[]; outline: string[] } = {
+    index: 0,
+    total: 1,
+    title: "",
+    points: [],
+    outline: [],
+  },
+): string {
+  const { wordsPerSegment } = PODCAST_PLAN[length];
+  const { index, total, title, points, outline } = segment;
+  const first = index === 0;
+  const last = index === total - 1;
+  const position = [
+    first
+      ? "This is the OPENING segment: start with a warm, natural welcome and a hook that makes the listener care, then dive in."
+      : "The show is already under way: do NOT greet, welcome, or re-introduce the show. Pick up naturally from the previous lines.",
+    last
+      ? "This is the FINAL segment: after covering its points, wrap up with the key takeaways in conversation and a friendly sign-off."
+      : "Do NOT wrap up or say goodbye — the episode continues after this segment. End mid-flow, leading into what comes next.",
+  ];
+  return [
+    "Write part of a two-host study podcast that teaches the source material.",
+    "",
+    PODCAST_STYLE,
+    "",
+    total > 1 ? `EPISODE OUTLINE: ${outline.map((t, i) => `${i + 1}. ${t}`).join("; ")}` : "",
+    title ? `NOW WRITE SEGMENT ${index + 1} of ${total}: "${title}".` : "",
+    points.length ? `Talking points to cover in depth:\n${points.map((p) => `- ${p}`).join("\n")}` : "",
+    ...position,
+    `Length: about ${wordsPerSegment} words of dialogue in this segment (roughly`,
+    `${Math.round(wordsPerSegment / 150)} minutes spoken). Do not cut it short.`,
+    "",
+    PODCAST_SPOKEN,
+  ]
+    .filter((line, i, all) => line !== "" || all[i - 1] !== "")
+    .join("\n");
 }
 
 export const podcastSchema = {

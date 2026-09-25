@@ -227,6 +227,67 @@ describe("AnthropicEngine", () => {
 });
 
 describe("LocalEngine", () => {
+  it("parses fenced JSON from an Ollama Cloud model without sending an unsupported format", async () => {
+    const payload = { topics: ["Photosynthesis"] };
+    const fetchMock = mockFetch(async () => jsonResponse({ message: { content: `\`\`\`json\n${JSON.stringify(payload)}\n\`\`\`` } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await new LocalEngine(undefined, "gemma4:31b-cloud").structured<typeof payload>({
+      messages: [{ role: "user", content: "Find a topic" }],
+      schema: { type: "object", properties: { topics: { type: "array" } } },
+      schemaName: "topics",
+    });
+
+    expect(result).toEqual(payload);
+    const body = JSON.parse(fetchMock.mock.calls[0][1]?.body as string);
+    expect(body.format).toBeUndefined();
+  });
+
+  it("shows the Ollama response instead of claiming the server is unreachable", async () => {
+    vi.stubGlobal("fetch", mockFetch(async () => jsonResponse({ error: "Cloud model is unavailable" }, 400)));
+    await expect(new LocalEngine(undefined, "gemma4:31b-cloud").structured({
+      messages: [{ role: "user", content: "x" }], schema: { type: "object" }, schemaName: "x",
+    })).rejects.toMatchObject({ message: "Cloud model is unavailable" });
+  });
+
+  it("structured() sends the schema to Ollama and parses its response", async () => {
+    const schema = { type: "object", properties: { lines: { type: "array" } } };
+    const payload = { lines: [{ speaker: "host", text: "Hello", spoken: "Hello" }] };
+    const fetchMock = mockFetch(async () => jsonResponse({ message: { content: JSON.stringify(payload) } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await new LocalEngine().structured<typeof payload>({
+      messages: [{ role: "user", content: "Create a podcast" }],
+      schema,
+      schemaName: "podcast",
+    });
+
+    expect(result).toEqual(payload);
+    const body = JSON.parse(fetchMock.mock.calls[0][1]?.body as string);
+    expect(body.format).toEqual(schema);
+    expect(body.options.temperature).toBe(0);
+  });
+
+  it("structured() explains malformed provider JSON", async () => {
+    vi.stubGlobal("fetch", mockFetch(async () =>
+      jsonResponse({ choices: [{ message: { content: "{broken" } }] }),
+    ));
+    await expect(new OpenAIEngine("sk-test").structured({
+      messages: [{ role: "user", content: "Create a podcast" }],
+      schema: { type: "object" },
+      schemaName: "podcast",
+    })).rejects.toMatchObject({ kind: "unknown", message: expect.stringContaining("invalid structured output") });
+  });
+
+  it("structured() gives a useful error for invalid model JSON", async () => {
+    vi.stubGlobal("fetch", mockFetch(async () => jsonResponse({ message: { content: "{broken" } })));
+    await expect(new LocalEngine().structured({
+      messages: [{ role: "user", content: "Create a podcast" }],
+      schema: { type: "object" },
+      schemaName: "podcast",
+    })).rejects.toMatchObject({ kind: "unknown", message: expect.stringContaining("invalid structured output") });
+  });
+
   it("complete() parses newline-delimited JSON chunks from Ollama", async () => {
     const chunks = [
       `${JSON.stringify({ message: { content: "Hel" }, done: false })}\n`,
@@ -249,13 +310,11 @@ describe("LocalEngine", () => {
     expect(url).toBe("http://localhost:11434/api/chat");
   });
 
-  it("transcribe() and tts() throw model_missing", async () => {
+  it("local mode offers Kokoro voices while transcription still needs a cloud provider", async () => {
     const engine = new LocalEngine();
+    expect(engine.capabilities().tts).toBe(true);
     await expect(engine.transcribe(new Blob(["audio"]))).rejects.toMatchObject({
       name: "EngineError",
-      kind: "model_missing",
-    });
-    await expect(engine.tts("hi", { voice: "default" })).rejects.toMatchObject({
       kind: "model_missing",
     });
   });

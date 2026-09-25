@@ -14,11 +14,16 @@ describe("Dashboard — New Folder", () => {
     // singleton, and prefs live in localStorage — both must reset so tests
     // don't leak folders/notes into each other.
     vi.resetModules();
+    vi.doMock("../lib/db/idb", async () => {
+      const { memoryStore } = await import("../lib/db/memory");
+      return { idbStore: async () => memoryStore() };
+    });
     localStorage.clear();
   });
 
   afterEach(() => {
     cleanup();
+    vi.doUnmock("../lib/db/idb");
   });
 
   it("creates and persists a folder when the button is clicked and a name submitted", async () => {

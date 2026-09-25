@@ -1,10 +1,8 @@
-/* Local implementation of the Engine interface, backed by Ollama
-   (https://ollama.com) running on the user's machine. No API key, no
-   network egress — this is the fully-offline path.
+/* Ollama implementation of the Engine interface. Downloaded models run on
+   the user's machine; Ollama Cloud model tags send prompts to Ollama.
 
-   Speech-to-text and text-to-speech have no local backend wired up yet
-   (whisper.cpp / Kokoro are future work), so those throw a "model_missing"
-   EngineError with actionable guidance instead of silently failing. */
+   Speech-to-text has no local backend yet. Podcast voices use Kokoro in a
+   dedicated worker and download the model on first use. */
 
 import type {
   ChatMessage,
@@ -17,6 +15,7 @@ import type {
   TtsOptions,
 } from "./types";
 import { EngineError } from "./types";
+import { kokoroSpeech } from "./kokoro";
 
 const DEFAULT_BASE_URL = "http://localhost:11434";
 /* qwen2.5:3b — a ~1.9 GB download that runs on modest laptops and is
@@ -37,7 +36,7 @@ export class LocalEngine implements Engine {
   }
 
   capabilities(): EngineCapabilities {
-    return { chat: true, transcription: false, tts: false, embeddings: true };
+    return { chat: true, transcription: false, tts: true, embeddings: true };
   }
 
   async complete(opts: CompletionOptions, onToken?: TokenHandler): Promise<string> {
@@ -65,16 +64,19 @@ export class LocalEngine implements Engine {
         if (!trimmed) continue;
         try {
           const json = JSON.parse(trimmed);
+          if (json.error) throw new EngineError(String(json.error), "unknown");
           const delta: string | undefined = json.message?.content;
           if (delta) {
             full += delta;
             onToken?.(delta);
           }
-        } catch {
+        } catch (error) {
+          if (error instanceof EngineError) throw error;
           /* malformed line; skip it */
         }
       }
     }
+    if (!full.trim()) throw new EngineError("Ollama returned an empty answer. Please try again.", "unknown");
     return full;
   }
 
@@ -95,8 +97,10 @@ export class LocalEngine implements Engine {
       model: this.model,
       messages,
       stream: false,
-      format: "json",
-      options: buildOptions(opts),
+      // Ollama Cloud does not enforce structured output. Ask for JSON in the
+      // prompt and parse its common fenced response instead.
+      ...(this.model.endsWith("-cloud") ? {} : { format: opts.schema }),
+      options: { temperature: 0, ...buildOptions(opts) },
     }, opts.signal);
 
     const json = await res.json();
@@ -104,7 +108,14 @@ export class LocalEngine implements Engine {
     if (!content) {
       throw new EngineError("Ollama returned no content for structured output.", "unknown");
     }
-    return JSON.parse(content) as T;
+    try {
+      return parseStructuredJson(content) as T;
+    } catch {
+      throw new EngineError(
+        "Ollama returned invalid structured output. Try again or choose a different local model in Settings.",
+        "unknown",
+      );
+    }
   }
 
   async transcribe(_audio: Blob, _signal?: AbortSignal): Promise<TranscriptResult> {
@@ -116,8 +127,8 @@ export class LocalEngine implements Engine {
     );
   }
 
-  async tts(_text: string, _opts: TtsOptions): Promise<Blob> {
-    throw new EngineError("Local text-to-speech (Kokoro) not installed yet.", "model_missing");
+  async tts(text: string, opts: TtsOptions): Promise<Blob> {
+    return kokoroSpeech(text, opts);
   }
 
   async embed(texts: string[], signal?: AbortSignal): Promise<number[][]> {
@@ -137,7 +148,7 @@ export class LocalEngine implements Engine {
     } catch {
       throw unreachable(this.baseUrl);
     }
-    if (!res.ok) throw unreachable(this.baseUrl);
+    if (!res.ok) throw await responseError(res);
   }
 
   private async post(path: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
@@ -153,7 +164,7 @@ export class LocalEngine implements Engine {
       if (err instanceof Error && err.name === "AbortError") throw err;
       throw unreachable(this.baseUrl);
     }
-    if (!res.ok) throw unreachable(this.baseUrl);
+    if (!res.ok) throw await responseError(res);
     return res;
   }
 }
@@ -165,6 +176,21 @@ function buildMessages(opts: CompletionOptions): Array<{ role: string; content: 
     out.push({ role: m.role, content: m.content });
   }
   return out;
+}
+
+function parseStructuredJson(content: string): unknown {
+  const trimmed = content.trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    // Some Ollama Cloud models add a sentence around their JSON object.
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start !== -1 && end > start) return JSON.parse(candidate.slice(start, end + 1));
+    throw new SyntaxError("No JSON object in Ollama response");
+  }
 }
 
 function buildOptions(opts: CompletionOptions): Record<string, number> {
@@ -179,4 +205,15 @@ function unreachable(baseUrl: string): EngineError {
     `Ollama not reachable at ${baseUrl}. Start Ollama or switch to a cloud key.`,
     "model_missing",
   );
+}
+
+async function responseError(res: Response): Promise<EngineError> {
+  let message = `Ollama request failed (HTTP ${res.status}).`;
+  try {
+    const body = await res.json();
+    if (typeof body.error === "string" && body.error.trim()) message = body.error;
+  } catch {
+    /* keep the status message */
+  }
+  return new EngineError(message, res.status === 404 ? "model_missing" : "unknown");
 }

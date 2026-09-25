@@ -5,12 +5,130 @@
 
 use base64::{engine::general_purpose, Engine as _};
 use std::fs;
+use std::io::Read;
+use std::net::{IpAddr, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use tauri::Manager;
 
 const SERVICE: &str = "com.nitroai.app";
 const ACCOUNT: &str = "api_key";
+
+#[derive(serde::Serialize)]
+struct WebFetchResult {
+    html: String,
+    #[serde(rename = "finalUrl")]
+    final_url: String,
+}
+
+fn is_public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            !(v4.is_private()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_broadcast()
+                || v4.is_documentation()
+                || v4.is_multicast()
+                || v4.is_unspecified()
+                || a == 0
+                || (a == 100 && (64..=127).contains(&b))
+                || (a == 198 && (18..=19).contains(&b))
+                || a >= 240)
+        }
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_public_ip(IpAddr::V4(v4));
+            }
+            let segments = v6.segments();
+            !(v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || (segments[0] & 0xfe00) == 0xfc00
+                || (segments[0] & 0xffc0) == 0xfe80
+                || (segments[0] == 0x2001 && segments[1] == 0x0db8))
+        }
+    }
+}
+
+fn validate_web_url(value: &str) -> Result<reqwest::Url, String> {
+    let url = reqwest::Url::parse(value).map_err(|_| "Enter a valid web address.".to_string())?;
+    if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty() || url.password().is_some() {
+        return Err("Only public HTTP and HTTPS pages can be imported.".to_string());
+    }
+    let host = url.host_str().ok_or_else(|| "Enter a valid web address.".to_string())?;
+    if host.eq_ignore_ascii_case("localhost") || host.to_ascii_lowercase().ends_with(".localhost") {
+        return Err("Local and private network addresses cannot be imported.".to_string());
+    }
+    let port = url.port_or_known_default().ok_or_else(|| "Enter a valid web address.".to_string())?;
+    let addresses: Vec<_> = (host, port)
+        .to_socket_addrs()
+        .map_err(|e| format!("Couldn't resolve the website: {e}"))?
+        .collect();
+    if addresses.is_empty() || addresses.iter().any(|address| !is_public_ip(address.ip())) {
+        return Err("Local and private network addresses cannot be imported.".to_string());
+    }
+    Ok(url)
+}
+
+#[tauri::command]
+fn fetch_web_page(url: String) -> Result<WebFetchResult, String> {
+    const MAX_BYTES: u64 = 5 * 1024 * 1024;
+    let client = reqwest::blocking::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(15))
+        .user_agent("Mozilla/5.0 (compatible; InnovaLearn/1.0; +https://github.com/)")
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut current = validate_web_url(&url)?;
+
+    for redirects in 0..=5 {
+        let mut response = client
+            .get(current.clone())
+            .header(reqwest::header::ACCEPT, "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1")
+            .send()
+            .map_err(|e| format!("Couldn't reach the website: {e}"))?;
+        if response.status().is_redirection() {
+            if redirects == 5 {
+                return Err("The website redirected too many times.".to_string());
+            }
+            let location = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|value| value.to_str().ok())
+                .ok_or_else(|| "The website returned an invalid redirect.".to_string())?;
+            let next = current.join(location).map_err(|_| "The website returned an invalid redirect.".to_string())?;
+            current = validate_web_url(next.as_str())?;
+            continue;
+        }
+        if !response.status().is_success() {
+            return Err(format!("The website responded with {}.", response.status()));
+        }
+        if let Some(content_type) = response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()) {
+            let lowered = content_type.to_ascii_lowercase();
+            if !lowered.contains("text/html") && !lowered.contains("application/xhtml+xml") && !lowered.contains("text/plain") {
+                return Err(format!("The address returned {}, not a web page.", content_type.split(';').next().unwrap_or(content_type)));
+            }
+        }
+        if response.content_length().is_some_and(|length| length > MAX_BYTES) {
+            return Err("The web page is larger than 5 MB.".to_string());
+        }
+        let mut bytes = Vec::new();
+        response
+            .take(MAX_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("Couldn't read the website: {e}"))?;
+        if bytes.len() as u64 > MAX_BYTES {
+            return Err("The web page is larger than 5 MB.".to_string());
+        }
+        return Ok(WebFetchResult {
+            html: String::from_utf8_lossy(&bytes).into_owned(),
+            final_url: current.to_string(),
+        });
+    }
+    Err("The website redirected too many times.".to_string())
+}
 
 #[tauri::command]
 fn save_api_key(key: String) -> Result<(), String> {
@@ -233,7 +351,8 @@ pub fn run() {
             save_api_key,
             load_api_key,
             clear_api_key,
-            youtube_extract
+            youtube_extract,
+            fetch_web_page
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

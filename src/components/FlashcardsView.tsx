@@ -13,7 +13,7 @@ import {
 import { useApp } from "../lib/app";
 import { contentFor, generateFlashcards } from "../lib/generation";
 import { bucketOf, reviewCard, studyOrder, type Rating } from "../lib/study/fsrs";
-import { EngineError } from "../lib/engine/types";
+import { describeError } from "../lib/publik";
 import type { Flashcard, Note } from "../lib/types";
 
 const RATINGS: { rating: Rating; label: string; className: string }[] = [
@@ -122,11 +122,7 @@ export default function FlashcardsView({ note }: { note: Note }) {
       setCycleIndex(0);
       setFlipped(false);
     } catch (e) {
-      setError(
-        e instanceof EngineError
-          ? e.message
-          : "Could not generate flashcards. Please try again.",
-      );
+      setError(describeError(e, "Could not generate flashcards. Please try again.").message);
     } finally {
       setGenerating(false);
     }

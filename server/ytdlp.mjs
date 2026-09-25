@@ -16,6 +16,38 @@ import { promisify } from "node:util";
 const execFileP = promisify(execFile);
 const RUN_TIMEOUT_MS = 300_000;
 const AUDIO_EXTS = new Set(["m4a", "webm", "mp3", "opus", "wav", "mp4", "aac", "ogg"]);
+/* yt-dlp bestaudio at ~256 kbps is ~32 MB per hour; 64 MB is generous while
+   still bounding the readFileSync + base64 (which holds ~1.33x the bytes). */
+const MAX_AUDIO_BYTES = 64 * 1024 * 1024;
+
+const YOUTUBE_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "music.youtube.com",
+  "youtu.be",
+  "youtube-nocookie.com",
+  "www.youtube-nocookie.com",
+]);
+
+/* yt-dlp is not a general fetcher: restricting it to YouTube hosts keeps the
+   local endpoint from being turned into an SSRF proxy (e.g. pointing it at
+   http://169.254.169.254/ or an internal service). */
+export function validateYouTubeUrl(raw) {
+  let parsed;
+  try {
+    parsed = new URL(String(raw));
+  } catch {
+    throw new Error("Only YouTube links are supported.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Only YouTube links are supported.");
+  }
+  if (!YOUTUBE_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new Error("Only YouTube links are supported.");
+  }
+  return parsed.toString();
+}
 
 function ytdlpAsset() {
   if (process.platform === "win32") return "yt-dlp.exe";
@@ -76,19 +108,20 @@ async function runYtdlp(bin, args) {
    — the same shape the desktop Rust command returns, so the client handles
    both identically. `binDir` is where yt-dlp is cached/downloaded. */
 export async function extractYoutube(url, binDir) {
+  const target = validateYouTubeUrl(url);
   const bin = await ensureYtdlp(binDir);
   const dir = fs.mkdtempSync(
-    path.join(os.tmpdir(), `innovalearn-yt-${createHash("sha1").update(url).digest("hex").slice(0, 8)}-`),
+    path.join(os.tmpdir(), `innovalearn-yt-${createHash("sha1").update(target).digest("hex").slice(0, 8)}-`),
   );
   const outTmpl = path.join(dir, "%(id)s.%(ext)s");
   try {
-    const titleRun = await runYtdlp(bin, ["--no-warnings", "--print", "title", url]);
+    const titleRun = await runYtdlp(bin, ["--no-warnings", "--print", "title", target]);
     const title = titleRun.ok ? titleRun.stdout.trim() || null : null;
 
     // 1) captions (human + auto)
     await runYtdlp(bin, [
       "--no-warnings", "--skip-download", "--write-auto-sub", "--write-sub",
-      "--sub-langs", "en.*", "--sub-format", "vtt", "-o", outTmpl, url,
+      "--sub-langs", "en.*", "--sub-format", "vtt", "-o", outTmpl, target,
     ]);
     for (const entry of fs.readdirSync(dir)) {
       if (!entry.endsWith(".vtt")) continue;
@@ -99,12 +132,15 @@ export async function extractYoutube(url, binDir) {
     }
 
     // 2) audio fallback (Whisper accepts m4a/webm/mp3/wav/ogg)
-    const audioRun = await runYtdlp(bin, ["--no-warnings", "-f", "bestaudio", "-o", outTmpl, url]);
+    const audioRun = await runYtdlp(bin, ["--no-warnings", "-f", "bestaudio", "-o", outTmpl, target]);
     if (!audioRun.ok) throw new Error(`yt-dlp failed: ${audioRun.stderr.trim().slice(0, 400)}`);
     for (const entry of fs.readdirSync(dir)) {
       const ext = path.extname(entry).slice(1).toLowerCase();
       if (!AUDIO_EXTS.has(ext)) continue;
-      const audio = fs.readFileSync(path.join(dir, entry));
+      const file = path.join(dir, entry);
+      const size = fs.statSync(file).size;
+      if (size > MAX_AUDIO_BYTES) throw new Error("This video's audio is too large to process.");
+      const audio = fs.readFileSync(file);
       return { transcript: null, audioBase64: audio.toString("base64"), audioExt: ext, title };
     }
     throw new Error("yt-dlp couldn't get captions or audio for this video.");

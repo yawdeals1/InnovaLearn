@@ -23,6 +23,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 
 export const APP_SLUG = "nitroai";
 export const PUBLIK_BASE_URL = "https://publikhq.com/api/v1";
@@ -81,6 +82,25 @@ function writeCredentialFile(file, body) {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(body, null, 2), { mode: 0o600 });
   fs.renameSync(tmp, file); // atomic on the same volume; never a half-written key
+  lockFilePermissions(file);
+}
+
+/* POSIX mode 0600 is a no-op on Windows, so without an explicit ACL the minted
+   pk_ key (a bearer token that spends the user's publik balance) is readable by
+   every local user. Pin it to the current user. Best effort — a failure here
+   must not stop the mint. */
+function lockFilePermissions(file) {
+  if (process.platform !== "win32") return;
+  const user = process.env.USERNAME;
+  if (!user) return;
+  try {
+    execFileSync("icacls", [file, "/inheritance:r", "/grant:r", `${user}:F`], {
+      stdio: "ignore",
+      timeout: 5000,
+    });
+  } catch {
+    /* best effort — the key is still usable by this user */
+  }
 }
 
 /* Credential from the environment (developers, CI smoke). Never written to disk. */

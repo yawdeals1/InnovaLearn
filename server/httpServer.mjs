@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { extractYoutube } from "./ytdlp.mjs";
 import { provision, status } from "./ollama.mjs";
 import { createPublikHandler } from "./publikProxy.mjs";
+import { fetchWebPage } from "./webFetch.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -44,10 +45,35 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+/* The desktop shell serves only its own renderer. Block anything not addressed
+   to the local origin: a malicious web page (or a DNS-rebinding attacker) must
+   never drive the state-changing /api/* endpoints, which hold the publik
+   credential and spawn native helpers (yt-dlp, Ollama provisioning).
+   - Requests with an Origin must come from http://127.0.0.1:<port> or
+     http://localhost:<port> (the renderer's own origin; a rebinding attacker
+     sends Origin: http://attacker.example).
+   - Requests without an Origin (curl, CLI, navigations) must carry a matching
+     Host — a rebinding attacker's Host is the attacker's domain. */
+function isLocalRequest(req, port) {
+  const origin = req.headers.origin;
+  if (origin) {
+    return origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`;
+  }
+  const hostname = (req.headers.host ?? "").split(":")[0].replace(/^\[|\]$/g, "");
+  return hostname === "127.0.0.1" || hostname === "localhost";
+}
+
 /* Serve a static file from dist/, defending against path traversal, with SPA
    fallback to index.html for client routes. */
 function serveStatic(distDir, urlPath, res) {
-  const clean = decodeURIComponent(urlPath.split("?")[0]);
+  let clean;
+  try {
+    clean = decodeURIComponent(urlPath.split("?")[0]);
+  } catch {
+    // Malformed %-escape (e.g. /%zz) must not throw out of the request handler
+    // — an uncaught exception here crashes the whole Electron main process.
+    clean = "/";
+  }
   const resolved = path.normalize(path.join(distDir, clean));
   if (!resolved.startsWith(distDir)) {
     res.writeHead(403).end("Forbidden");
@@ -87,6 +113,16 @@ async function handleApi(req, res, url, opts) {
       return sendJson(res, 200, result);
     } catch (err) {
       return sendJson(res, 502, { error: err instanceof Error ? err.message : "extraction failed" });
+    }
+  }
+
+  if (p === "/api/web-fetch") {
+    const target = url.searchParams.get("url");
+    if (!target) return sendJson(res, 400, { error: "missing url parameter" });
+    try {
+      return sendJson(res, 200, await fetchWebPage(target));
+    } catch (err) {
+      return sendJson(res, 502, { error: err instanceof Error ? err.message : "website fetch failed" });
     }
   }
 
@@ -133,14 +169,9 @@ async function handleApi(req, res, url, opts) {
   return sendJson(res, 404, { error: "unknown endpoint" });
 }
 
-/* The desktop shell's preferred ports. Chromium keys localStorage and
-   IndexedDB by origin INCLUDING the port, so an OS-assigned port (0) would give
-   the renderer a fresh, empty origin on every launch — prefs, notes and the
-   BYO key gone. A fixed port keeps the origin stable across launches; the
-   small fallback range only matters when something else holds the first one
-   (then that launch lands on a different origin, which is the pre-existing
-   behaviour, not a regression). 0 is the last resort. */
-export const STABLE_PORTS = [41763, 41764, 41765, 41766, 41767, 41768, 41769, 41770, 41771, 41772, 0];
+/* Chromium keys localStorage and IndexedDB by origin, including the port.
+   The Electron shell uses only this port and fails visibly if it is occupied. */
+export const STABLE_PORTS = [41763];
 
 /* Start the server. Returns { server, port, url }. `distDir` defaults to the
    sibling dist/ (works in dev and when packaged with app.asar layout).
@@ -153,9 +184,15 @@ export function startServer({ distDir, binDir, port = 0, ports, host = "127.0.0.
   const handlePublik = createPublikHandler(publik);
 
   const server = http.createServer((req, res) => {
+    const port = server.address()?.port ?? candidates[0];
+    if (!isLocalRequest(req, port)) {
+      res.writeHead(403, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "forbidden" }));
+      return;
+    }
     const url = new URL(req.url ?? "/", `http://${host}`);
     if (url.pathname.startsWith("/api/")) {
-      const appOrigin = `http://${host}:${server.address()?.port ?? candidates[0]}`;
+      const appOrigin = `http://${host}:${port}`;
       handleApi(req, res, url, { binDir, appOrigin, publik: handlePublik }).catch((err) =>
         sendJson(res, 500, { error: err instanceof Error ? err.message : "internal error" }),
       );

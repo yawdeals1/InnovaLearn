@@ -125,8 +125,10 @@ export interface Podcast {
   noteId: ID;
   length: "short" | "medium" | "long";
   script: PodcastLine[];
-  /* Object URL / data URL / file path of rendered audio, when available. */
+  /* Legacy object URLs cannot be reused after an app restart. */
   audioUrl?: string;
+  /* Stored audio survives restarts; the UI creates a temporary playback URL. */
+  audio?: Blob;
   createdAt: number;
 }
 
@@ -137,6 +139,9 @@ export interface ChatTurn {
   noteId: ID;
   role: "user" | "assistant";
   content: string;
+  /* Full prompt text when a turn includes attached or referenced documents.
+     The UI shows content; subsequent model calls use this to retain context. */
+  modelContent?: string;
   at: number;
 }
 

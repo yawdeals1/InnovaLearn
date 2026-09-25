@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useApp } from "../lib/app";
 import { contentFor, generateQuiz } from "../lib/generation";
-import { EngineError } from "../lib/engine/types";
+import { describeError } from "../lib/publik";
 import { masteryByTopic, masteryColor, type TopicMastery } from "../lib/study/mastery";
 import { now, uuid } from "../lib/ids";
 import type { Note, QuizAttempt, QuizQuestion } from "../lib/types";
@@ -80,11 +80,7 @@ export default function QuizView({ note }: { note: Note }) {
       setAnswered({});
       setDrafts({});
     } catch (e) {
-      setError(
-        e instanceof EngineError
-          ? e.message
-          : "Could not generate the quiz. Please try again.",
-      );
+      setError(describeError(e, "Could not generate the quiz. Please try again.").message);
     } finally {
       setGenerating(false);
     }

@@ -3,7 +3,7 @@ import { ArrowUp, Paperclip, X } from "lucide-react";
 import { useApp } from "../lib/app";
 import { describeError, type ShownError } from "../lib/publik";
 import { ErrorNotice } from "./PublikNotice";
-import { chatAnswer } from "../lib/generation";
+import { chatAnswer, studyContent } from "../lib/generation";
 import { ingest } from "../lib/ingest";
 import { renderMarkdown } from "../lib/markdown";
 import { uuid, now } from "../lib/ids";
@@ -12,6 +12,26 @@ import type { ChatTurn, Note } from "../lib/types";
 interface Attachment {
   name: string;
   text: string;
+}
+
+function questionWithContext(
+  question: string,
+  attachments: Attachment[],
+  references: Note[],
+  currentNoteId: string,
+): string {
+  const sources = [
+    ...attachments.map((a) => ({ name: a.name, text: a.text })),
+    ...references
+      .filter((n) => n.id !== currentNoteId)
+      .map((n) => ({ name: n.title, text: studyContent(n) })),
+  ];
+  if (sources.length === 0) return question.trim();
+  const perSourceChars = Math.floor(24_000 / sources.length);
+  const context = sources
+    .map((source) => `--- ${source.name} ---\n${source.text.slice(0, perSourceChars)}`)
+    .join("\n\n");
+  return `Use these referenced documents as context:\n\n${context}\n\n---\n\nQuestion: ${question.trim()}`;
 }
 
 /* Route a picked file to the right ingest extractor. Chat context is
@@ -39,8 +59,9 @@ export default function Assistant({
   note: Note;
   variant: "hero" | "panel";
 }) {
-  const { repo, engine } = useApp();
+  const { repo, engine, version } = useApp();
   const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [documents, setDocuments] = useState<Note[]>([note]);
   const [streaming, setStreaming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<ShownError | null>(null);
@@ -51,10 +72,19 @@ export default function Assistant({
   }, [repo, note.id]);
 
   useEffect(() => {
+    let alive = true;
+    setDocuments([note]);
+    repo?.listNotes().then((notes) => {
+      if (alive) setDocuments(notes.some((n) => n.id === note.id) ? notes : [note, ...notes]);
+    });
+    return () => { alive = false; };
+  }, [repo, note.id, version]);
+
+  useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [turns, streaming]);
 
-  async function send(question: string, attachments: Attachment[] = []) {
+  async function send(question: string, attachments: Attachment[] = [], references: Note[] = []) {
     if (!question.trim() || busy) return;
     setErr(null);
     if (!engine) {
@@ -63,19 +93,20 @@ export default function Assistant({
     }
     /* The turn we store/show is what the user typed plus a chip line naming any
        attachments; the model additionally receives the attached text inline. */
-    const displayContent = attachments.length
-      ? `${question.trim()}\n\n${attachments.map((a) => `📎 ${a.name}`).join("  ")}`
+    const labels = [
+      ...attachments.map((a) => `📎 ${a.name}`),
+      ...references.map((n) => `@${n.title}`),
+    ];
+    const displayContent = labels.length
+      ? `${question.trim()}\n\n${labels.join("  ")}`
       : question.trim();
-    const modelQuestion = attachments.length
-      ? `The user attached ${attachments.length} document(s) for you to use as context:\n\n` +
-        attachments.map((a) => `--- ${a.name} ---\n${a.text}`).join("\n\n") +
-        `\n\n---\n\nTheir question: ${question.trim()}`
-      : question.trim();
+    const modelQuestion = questionWithContext(question, attachments, references, note.id);
     const userTurn: ChatTurn = {
       id: uuid(),
       noteId: note.id,
       role: "user",
       content: displayContent,
+      ...(modelQuestion !== displayContent ? { modelContent: modelQuestion } : {}),
       at: now(),
     };
     const history = [...turns];
@@ -119,7 +150,8 @@ export default function Assistant({
             </p>
           </div>
           <div className="w-full max-w-2xl">
-            <ChatInput onSend={send} busy={busy} />
+            <ErrorNotice err={err} compact />
+            <ChatInput key={note.id} onSend={send} busy={busy} documents={documents} />
           </div>
         </div>
       ) : variant === "panel" && !hasConversation ? (
@@ -132,7 +164,7 @@ export default function Assistant({
           </div>
           <div className="p-4">
             <ErrorNotice err={err} compact />
-            <ChatInput onSend={send} busy={busy} />
+            <ChatInput key={note.id} onSend={send} busy={busy} documents={documents} />
           </div>
         </>
       ) : (
@@ -162,7 +194,7 @@ export default function Assistant({
           </div>
           <div className={variant === "hero" ? "mx-auto w-full max-w-2xl px-8 pb-6" : "p-4"}>
             <ErrorNotice err={err} compact />
-            <ChatInput onSend={send} busy={busy} />
+            <ChatInput key={note.id} onSend={send} busy={busy} documents={documents} />
           </div>
         </>
       )}
@@ -188,25 +220,79 @@ function Bubble({ turn }: { turn: ChatTurn }) {
   );
 }
 
+interface Mention {
+  start: number;
+  end: number;
+  query: string;
+}
+
+function mentionAt(value: string, cursor: number): Mention | null {
+  const match = /(^|\s)@([^\s@]*)$/.exec(value.slice(0, cursor));
+  return match
+    ? { start: match.index + match[1].length, end: cursor, query: match[2] }
+    : null;
+}
+
 function ChatInput({
   onSend,
   busy,
+  documents,
 }: {
-  onSend: (q: string, attachments: Attachment[]) => void;
+  onSend: (q: string, attachments: Attachment[], references: Note[]) => void;
   busy: boolean;
+  documents: Note[];
 }) {
   const [value, setValue] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [references, setReferences] = useState<Note[]>([]);
+  const [mention, setMention] = useState<Mention | null>(null);
+  const [activeMention, setActiveMention] = useState(0);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [attaching, setAttaching] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const mentionRef = useRef<Mention | null>(null);
+  mentionRef.current = mention;
+  const matches = mention
+    ? documents.filter((n) =>
+        !references.some((selected) => selected.id === n.id) &&
+        n.title.toLowerCase().includes(mention.query.toLowerCase()),
+      ).slice(0, 6)
+    : [];
+
+  function selectReference(selected: Note) {
+    if (!mention) return;
+    setReferences((current) => [...current, selected]);
+    setValue((current) => current.slice(0, mention.start) + current.slice(mention.end));
+    setMention(null);
+    textareaRef.current?.focus();
+  }
+
+  /* The mention is only valid while the caret sits at the end of the @-token.
+     Arrow keys / mouse moves change the caret without firing onChange, so
+     recompute it on keyup/selection. If the mention moved or vanished, reset
+     the keyboard highlight; if it's unchanged (e.g. arrow through the results
+     list), leave activeMention alone so ArrowDown/ArrowUp still work. */
+  function recomputeMention() {
+    const el = textareaRef.current;
+    if (!el) return;
+    const next = mentionAt(el.value, el.selectionStart);
+    const current = mentionRef.current;
+    if (current === next) return;
+    if (!next || !current || current.start !== next.start || current.end !== next.end) {
+      setActiveMention(0);
+    }
+    setMention(next);
+  }
 
   function submit() {
     if ((!value.trim() && attachments.length === 0) || busy) return;
     if (!value.trim()) return; // need a question alongside any attachments
-    onSend(value, attachments);
+    onSend(value, attachments, references);
     setValue("");
     setAttachments([]);
+    setReferences([]);
+    setMention(null);
     setAttachError(null);
   }
 
@@ -232,8 +318,22 @@ function ChatInput({
 
   return (
     <div className="rounded-2xl border border-edge bg-card p-3 shadow-soft">
-      {(attachments.length > 0 || attachError) && (
+      {(attachments.length > 0 || references.length > 0 || attachError) && (
         <div className="mb-2 flex flex-wrap gap-1.5">
+          {references.map((reference) => (
+            <span key={reference.id} className="flex items-center gap-1 rounded-lg bg-accent-softer px-2 py-1 text-xs text-ink-dim">
+              <span className="font-bold text-accent">@</span>
+              <span className="max-w-[160px] truncate">{reference.title}</span>
+              <button
+                type="button"
+                onClick={() => setReferences((list) => list.filter((n) => n.id !== reference.id))}
+                aria-label={`Remove reference ${reference.title}`}
+                className="hover:text-ink"
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          ))}
           {attachments.map((a, i) => (
             <span
               key={i}
@@ -253,19 +353,59 @@ function ChatInput({
           {attachError && <span className="text-xs text-danger-ink">{attachError}</span>}
         </div>
       )}
-      <textarea
-        rows={1}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            submit();
-          }
-        }}
-        placeholder="Type a question here or type '@' to reference documents..."
-        className="w-full resize-none bg-transparent px-1 py-1 text-sm outline-none placeholder:text-ink-faint"
-      />
+      <div className="relative">
+        {mention && (
+          <div id="document-mentions" role="listbox" aria-label="Reference a document" className="absolute bottom-full left-0 right-0 z-20 mb-2 max-h-56 overflow-y-auto rounded-xl border border-edge bg-card p-1 shadow-modal">
+            {matches.length ? matches.map((match, index) => (
+              <button
+                key={match.id}
+                type="button"
+                role="option"
+                aria-selected={index === activeMention}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => selectReference(match)}
+                className={`block w-full truncate rounded-lg px-3 py-2 text-left text-sm ${index === activeMention ? "bg-accent-softer text-ink" : "text-ink-dim hover:bg-card-hover"}`}
+              >
+                {match.title}
+              </button>
+            )) : (
+              <p className="px-3 py-2 text-sm text-ink-faint">No matching documents</p>
+            )}
+          </div>
+        )}
+        <textarea
+          ref={textareaRef}
+          rows={1}
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setMention(mentionAt(e.target.value, e.target.selectionStart));
+            setActiveMention(0);
+          }}
+          onKeyDown={(e) => {
+            if (mention && e.key === "ArrowDown") {
+              e.preventDefault();
+              if (matches.length) setActiveMention((index) => Math.min(index + 1, matches.length - 1));
+            } else if (mention && e.key === "ArrowUp") {
+              e.preventDefault();
+              setActiveMention((index) => Math.max(index - 1, 0));
+            } else if (mention && e.key === "Escape") {
+              e.preventDefault();
+              setMention(null);
+            } else if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              if (mention && matches.length) selectReference(matches[activeMention]);
+              else submit();
+            }
+          }}
+          onKeyUp={recomputeMention}
+          onSelect={recomputeMention}
+          aria-expanded={mention !== null}
+          aria-controls={mention ? "document-mentions" : undefined}
+          placeholder="Type a question here or type '@' to reference documents..."
+          className="w-full resize-none bg-transparent px-1 py-1 text-sm outline-none placeholder:text-ink-faint"
+        />
+      </div>
       <input
         ref={fileRef}
         type="file"

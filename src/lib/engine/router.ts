@@ -48,7 +48,7 @@ export function unsupportedMessage(task: Task, provider?: Provider): string {
       // suggest one. The one real path today is a cloud key.
       return "Local mode can't transcribe audio yet. Add an OpenAI key in Settings — InnovaLearn uses OpenAI's Whisper API automatically, nothing else to connect.";
     case "tts":
-      return "This engine doesn't support text-to-speech. Add an OpenAI key, or wait for local Kokoro support.";
+      return "This engine doesn't support text-to-speech. Use local mode for Kokoro voices or add an OpenAI key.";
     case "embeddings":
       return "This engine doesn't support embeddings. Add an OpenAI key or use a local embedding model.";
   }

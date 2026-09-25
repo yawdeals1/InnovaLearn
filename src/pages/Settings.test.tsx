@@ -41,10 +41,15 @@ async function renderSettings() {
 
 beforeEach(() => {
   vi.resetModules();
+  vi.doMock("../lib/db/idb", async () => {
+    const { memoryStore } = await import("../lib/db/memory");
+    return { idbStore: async () => memoryStore() };
+  });
   localStorage.clear();
 });
 afterEach(() => {
   cleanup();
+  vi.doUnmock("../lib/db/idb");
   vi.unstubAllGlobals();
 });
 

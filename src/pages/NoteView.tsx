@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { toggleTheme } from "../lib/theme";
 import { useApp } from "../lib/app";
+import { usePodcastJob } from "../lib/podcastJobs";
 import BlockEditor from "../components/BlockEditor";
 import Assistant from "../components/Assistant";
 import FlashcardsView from "../components/FlashcardsView";
@@ -45,6 +46,8 @@ export default function NoteView() {
   const { repo } = useApp();
   const [note, setNote] = useState<Note | null>(null);
   const [missing, setMissing] = useState(false);
+  const podcastJob = usePodcastJob(id);
+  const podcastBusy = podcastJob?.status === "script" || podcastJob?.status === "audio";
 
   useEffect(() => {
     if (!repo || !id) return;
@@ -85,7 +88,7 @@ export default function NoteView() {
               to={`/notes/${id}/${v}`}
               title={label}
               className={({ isActive }) =>
-                `rounded-xl p-2.5 ${
+                `relative rounded-xl p-2.5 ${
                   isActive
                     ? "bg-card text-ink shadow-soft"
                     : "text-ink-dim hover:bg-card-hover hover:text-ink"
@@ -93,6 +96,12 @@ export default function NoteView() {
               }
             >
               <Icon className="size-5" />
+              {v === "podcast" && podcastBusy && (
+                <span
+                  aria-label="Podcast generating"
+                  className="absolute right-1.5 top-1.5 size-2 animate-pulse rounded-full bg-accent"
+                />
+              )}
             </NavLink>
           ))}
         </nav>

@@ -26,13 +26,14 @@ import { reconcileJobs } from "./generation/pipeline";
 let repoPromise: Promise<Repo> | null = null;
 export function getRepo(): Promise<Repo> {
   if (!repoPromise) {
-    repoPromise = (async () => {
-      try {
-        return new Repo(await idbStore());
-      } catch {
-        return new Repo(memoryStore());
-      }
-    })();
+    repoPromise = idbStore()
+      .then((store) => new Repo(store))
+      .catch((error) => {
+        // Don't cache a rejection: a later retry ("Try again") gets a fresh
+        // open instead of re-using a dead promise forever.
+        repoPromise = null;
+        throw error;
+      });
   }
   return repoPromise;
 }
@@ -94,10 +95,14 @@ interface AppCtx {
   engine: Engine | null;
   prefs: EnginePrefs;
   ready: boolean;
+  dataError: string | null;
   version: number;
   bump: () => void;
   reloadEngine: () => void;
   savePrefs: (p: EnginePrefs) => void;
+  /* Run on the in-memory store after a dataError ("Continue without saving"):
+     notes made this session are not persisted. */
+  continueOffline: () => void;
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -108,14 +113,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [prefs, setPrefs] = useState<EnginePrefs>(() => getEnginePrefs());
   const [version, setVersion] = useState(0);
   const [ready, setReady] = useState(false);
+  const [dataError, setDataError] = useState<string | null>(null);
+  const [memoryMode, setMemoryMode] = useState(false);
 
   const bump = useCallback(() => setVersion((v) => v + 1), []);
 
-  const reloadEngine = useCallback(() => {
+const reloadEngine = useCallback(() => {
     const p = getEnginePrefs();
     setPrefs(p);
     buildEngine(p).then(setEngine);
   }, []);
+
+  const continueOffline = useCallback(() => setMemoryMode(true), []);
 
   const savePrefs = useCallback(
     (p: EnginePrefs) => {
@@ -129,22 +138,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const r = await getRepo();
-      await reconcileJobs(r).catch(() => {});
-      const e = await buildEngine().catch(() => null);
-      if (!alive) return;
-      setRepo(r);
-      setEngine(e);
-      setReady(true);
+      try {
+        const r = memoryMode ? new Repo(memoryStore()) : await getRepo();
+        await reconcileJobs(r).catch(() => {});
+        const e = await buildEngine().catch(() => null);
+        if (!alive) return;
+        setRepo(r);
+        setEngine(e);
+        setDataError(null);
+        setReady(true);
+      } catch (error) {
+        if (!alive) return;
+        setDataError(error instanceof Error ? error.message : String(error));
+        setReady(true);
+      }
     })();
     return () => {
       alive = false;
     };
-  }, []);
+  }, [memoryMode]);
 
   const value = useMemo<AppCtx>(
-    () => ({ repo, engine, prefs, ready, version, bump, reloadEngine, savePrefs }),
-    [repo, engine, prefs, ready, version, bump, reloadEngine, savePrefs],
+    () => ({ repo, engine, prefs, ready, dataError, version, bump, reloadEngine, savePrefs, continueOffline }),
+    [repo, engine, prefs, ready, dataError, version, bump, reloadEngine, savePrefs, continueOffline],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

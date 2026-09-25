@@ -69,6 +69,7 @@ export default function Settings() {
   const [pendingModel, setPendingModel] = useState<string | null>(null);
   const provider = detectProvider(key.trim());
   const activeModel = prefs.localModel || DEFAULT_CHAT_MODEL;
+  const ollamaCloud = /(?:-cloud|:cloud)$/.test(activeModel);
 
   useEffect(() => {
     loadApiKey().then(setKey);
@@ -178,7 +179,11 @@ export default function Settings() {
               <Pencil className="size-3.5 text-ink-faint" />
             </div>
             <span className="text-sm text-ink-faint">
-              Local account — nothing leaves this device
+              {prefs.mode === "local" && ollamaCloud
+                ? "Ollama Cloud model — prompts leave this device"
+                : prefs.mode === "local"
+                  ? "Local account — AI prompts stay on this device"
+                  : "Your notes are stored on this device"}
             </span>
 
             <div className="mt-5 w-full space-y-3">
@@ -197,9 +202,11 @@ export default function Settings() {
                   AI Engine
                 </h2>
                 <p className="mt-1 text-sm text-ink-faint">
-                  {publikOffered
-                    ? "Run on publik API (pay per use, no account needed), run everything locally for free, or bring your own API key."
-                    : "Run everything locally for free, or bring your own API key for cloud-quality output."}
+                  {ollamaCloud && prefs.mode === "local"
+                    ? "The selected Ollama Cloud model processes prompts remotely. Choose a downloaded model below for on-device processing."
+                    : publikOffered
+                      ? "Run on publik API (pay per use, no account needed), run everything locally for free, or bring your own API key."
+                      : "Run everything locally for free, or bring your own API key for cloud-quality output."}
                 </p>
               </div>
               <div className="flex rounded-full border border-edge bg-panel p-1">
@@ -294,12 +301,11 @@ export default function Settings() {
               </div>
             ) : (
               <div className="mt-5 rounded-xl border border-edge bg-panel p-4">
-                <p className="text-sm font-semibold">Local model</p>
+                <p className="text-sm font-semibold">Ollama model</p>
                 <p className="mt-1 text-sm text-ink-faint">
-                  Note generation, flashcards, quizzes, and chat run on this device
-                  via Ollama. Pick any model you've already pulled, or download a
-                  different one — your choice is remembered, so InnovaLearn won't ask
-                  you to download a model again next time.
+                  {ollamaCloud
+                    ? "This model runs on Ollama Cloud. Notes, questions, and other prompts are sent to Ollama for processing. Choose a downloaded model below to run fully on this device."
+                    : "Note generation, flashcards, quizzes, and chat run on this device via Ollama. Pick a model you've downloaded, or download a different one."}
                 </p>
 
                 <label className="mt-3 block">
@@ -316,6 +322,7 @@ export default function Settings() {
                           .map((m) => (
                             <option key={m} value={m}>
                               {RECOMMENDED_MODELS.find((r) => r.id === m)?.label ?? m}
+                              {/(?:-cloud|:cloud)$/.test(m) ? " (Ollama Cloud)" : ""}
                             </option>
                           ))}
                       </optgroup>
@@ -333,8 +340,9 @@ export default function Settings() {
                 </label>
                 <p className="mt-2 text-xs text-ink-faint">
                   Currently using <span className="font-semibold text-ink">{activeModel}</span>.
-                  Speech-to-text (Whisper) and podcast voices (Kokoro) aren't wired up
-                  locally yet — those need a cloud key.
+                  Podcasts use Kokoro voices locally. The first recording downloads
+                  the voice model; later recordings run on this computer. Audio
+                  transcription still needs a cloud key.
                 </p>
                 {localModels.length === 0 && (
                   <p className="mt-2 text-xs font-semibold text-danger-ink">

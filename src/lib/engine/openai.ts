@@ -140,7 +140,14 @@ export class OpenAIEngine implements Engine {
     if (typeof content !== "string") {
       throw new EngineError(`${this.label()} returned no structured content.`, "unknown");
     }
-    return JSON.parse(content) as T;
+    try {
+      return JSON.parse(content) as T;
+    } catch {
+      throw new EngineError(
+        `${this.label()} returned invalid structured output. Please try again.`,
+        "unknown",
+      );
+    }
   }
 
   async transcribe(audio: Blob, signal?: AbortSignal): Promise<TranscriptResult> {

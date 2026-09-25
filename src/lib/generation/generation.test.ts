@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type {
   Engine,
   EngineCapabilities,
@@ -15,6 +15,9 @@ import {
   generateFlashcards,
   generateQuiz,
   generateNoteBody,
+  generatePodcastScript,
+  splitForSpeech,
+  chatAnswer,
   generateTitle,
 } from "./index";
 import { createNoteFromSources } from "./pipeline";
@@ -60,6 +63,12 @@ class FakeEngine implements Engine {
             correctIndex: 0,
             explanation: "Light powers it.",
           },
+        ],
+      },
+      podcast_outline: {
+        segments: [
+          { title: "Why light matters", points: ["Light drives photosynthesis"] },
+          { title: "Water's role", points: ["Water is a reactant"] },
         ],
       },
       podcast: {
@@ -136,6 +145,82 @@ describe("generation tasks", () => {
     const qs = await generateQuiz(engine, note, { count: 1 });
     expect(qs[0].noteId).toBe(note.id);
     expect(qs[0].correctIndex).toBe(0);
+  });
+
+it("retains referenced document context in a chat follow-up", async () => {
+    const engine = new FakeEngine();
+    const complete = vi.spyOn(engine, "complete").mockResolvedValue("answer");
+    await chatAnswer(engine, makeNote(), [{
+      id: uuid(), noteId: "note-1", role: "user", content: "What is this? @Reference",
+      modelContent: "Reference content: Photosynthesis is energy conversion.", at: now(),
+    }], "Explain further");
+    expect(complete.mock.calls[0][0].messages[0].content).toContain("Photosynthesis is energy conversion");
+  });
+
+  it("drops over-budget reference context from older turns but keeps the recent one", async () => {
+    const engine = new FakeEngine();
+    const complete = vi.spyOn(engine, "complete").mockResolvedValue("answer");
+    const big = "x".repeat(60_000);
+    await chatAnswer(engine, makeNote(), [
+      { id: uuid(), noteId: "note-1", role: "user", content: "old @A", modelContent: `A: ${big}`, at: now() },
+      { id: uuid(), noteId: "note-1", role: "user", content: "recent @B", modelContent: "B: recent context", at: now() + 1 },
+    ], "Next question");
+    const messages = complete.mock.calls[0][0].messages;
+    // The recent turn keeps its context; the over-budget old one falls back to display content.
+    expect(messages[0].content).toBe("old @A");
+    expect(messages[1].content).toBe("B: recent context");
+  });
+
+  it("rejects empty flashcard and quiz responses", async () => {
+    const engine = new FakeEngine();
+    engine.structured = async <T>(opts: StructuredOptions<T>) =>
+      (opts.schemaName === "topics" ? { topics: [] } : opts.schemaName === "flashcards" ? { cards: [] } : { questions: [] }) as T;
+    await expect(generateFlashcards(engine, makeNote())).rejects.toMatchObject({ message: expect.stringContaining("no usable flashcards") });
+    await expect(generateQuiz(engine, makeNote())).rejects.toMatchObject({ message: expect.stringContaining("no usable quiz") });
+  });
+
+  it("generatePodcastScript returns usable dialogue", async () => {
+    const engine = new FakeEngine();
+    const note = makeNote();
+    const progress: number[] = [];
+    const podcast = await generatePodcastScript(engine, note, "short", (done) => progress.push(done));
+    // Outline first, then one request per segment, so long episodes aren't capped.
+    expect(engine.calls).toEqual(["podcast_outline", "podcast", "podcast"]);
+    expect(progress).toEqual([0, 1, 2]);
+    expect(podcast.noteId).toBe(note.id);
+    expect(podcast.script).toHaveLength(4);
+  });
+
+  it("writes more segments for longer episodes, even without a usable outline", async () => {
+    const engine = new FakeEngine();
+    const base = engine.structured.bind(engine);
+    const systems: string[] = [];
+    engine.structured = async <T>(opts: StructuredOptions<T>) => {
+      systems.push(opts.system ?? "");
+      return opts.schemaName === "podcast_outline" ? ({ segments: [] } as T) : base(opts);
+    };
+    const podcast = await generatePodcastScript(engine, makeNote(), "long");
+    expect(podcast.script).toHaveLength(16);
+    expect(systems[1]).toMatch(/OPENING segment/);
+    expect(systems[2]).toMatch(/do NOT greet/);
+    expect(systems.at(-1)).toMatch(/FINAL segment/);
+    expect(systems[1]).toMatch(/NOT an interview/);
+  });
+
+  it("splits long turns into sentence-sized pieces for local voices", () => {
+    const text = "One two three. ".repeat(40).trim();
+    const pieces = splitForSpeech(text, 100);
+    expect(pieces.length).toBeGreaterThan(1);
+    expect(pieces.every((p) => p.length <= 100)).toBe(true);
+    expect(pieces.join(" ")).toBe(text);
+  });
+
+  it("rejects an incomplete podcast response before saving it", async () => {
+    const engine = new FakeEngine();
+    engine.structured = async <T>() => ({ lines: [] }) as T;
+    await expect(generatePodcastScript(engine, makeNote())).rejects.toMatchObject({
+      message: expect.stringContaining("incomplete podcast script"),
+    });
   });
 });
 

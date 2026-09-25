@@ -12,8 +12,9 @@
  * nothing; developers can run the exact same server with `npm run serve`.
  */
 
-import { app, BrowserWindow, shell } from "electron";
+import { app, BrowserWindow, dialog, shell } from "electron";
 import { createRequire } from "node:module";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { STABLE_PORTS, startServer } from "../server/httpServer.mjs";
@@ -30,9 +31,27 @@ const require = createRequire(import.meta.url);
 // own publik API key. Null in forks and local builds (see electron-builder.cjs).
 const pkg = require("../package.json");
 
+// Development launches and installed builds must use the same Windows profile.
+// This directory already contains existing users' IndexedDB data.
+if (process.platform === "win32") {
+  try {
+    const userData = path.join(app.getPath("appData"), "innovalearn");
+    fs.mkdirSync(userData, { recursive: true });
+    app.setPath("userData", userData);
+  } catch (error) {
+    // Non-fatal: fall back to Electron's default userData dir (a fresh profile)
+    // rather than crashing at import time with a raw stack trace.
+    console.warn("InnovaLearn: could not set the Windows userData dir:", error);
+  }
+}
+
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) app.quit();
+
 let mainWindow = null;
 let serverInfo = null; // { server, port, url }
 let healthTimer = null;
+let restartInFlight = null; // serializes overlapping restart attempts
 
 function binDir() {
   return path.join(app.getPath("userData"), "bin");
@@ -46,25 +65,47 @@ async function ensureServer() {
     } catch {
       /* server died — fall through and restart */
     }
-    try {
-      serverInfo.server.close();
-    } catch {
-      /* already closed */
-    }
-    serverInfo = null;
   }
-  serverInfo = await startServer({
-    distDir: path.join(__dirname, "..", "dist"),
-    binDir: binDir(),
-    host: "127.0.0.1",
-    // A stable port keeps the renderer's origin (and so its localStorage /
-    // IndexedDB) the same across launches — see STABLE_PORTS in httpServer.mjs.
-    ports: STABLE_PORTS,
-    // The token stays in this process and the local server; the renderer
-    // never sees it (nor the minted key — it talks through /api/publik/).
-    publik: { token: appToken({ packageJson: pkg }), appVersion: app.getVersion() },
-  });
-  return serverInfo;
+  return restartServer();
+}
+
+/* Serialized restart. The 5s health timer can re-fire while a restart is still
+   closing the old server; without a lock two calls would both bind the port and
+   the loser would wrongly surface as EADDRINUSE (the "port in use" error box +
+   app.quit). server.close() also waits on open connections, so force-close them
+   first or the promise can hang on an SSE stream / keep-alive. */
+function restartServer() {
+  if (!restartInFlight) {
+    restartInFlight = (async () => {
+      const old = serverInfo;
+      serverInfo = null;
+      if (old) {
+        await new Promise((resolve) => {
+          try {
+            old.server.closeAllConnections?.();
+            old.server.close(resolve);
+          } catch {
+            resolve();
+          }
+        });
+      }
+      serverInfo = await startServer({
+        distDir: path.join(__dirname, "..", "dist"),
+        binDir: binDir(),
+        host: "127.0.0.1",
+        // Never change the renderer's origin: Chromium keys localStorage and
+        // IndexedDB by host and port. A different port would hide saved notes.
+        ports: [STABLE_PORTS[0]],
+        // The token stays in this process and the local server; the renderer
+        // never sees it (nor the minted key — it talks through /api/publik/).
+        publik: { token: appToken({ packageJson: pkg }), appVersion: app.getVersion() },
+      });
+      return serverInfo;
+    })().finally(() => {
+      restartInFlight = null;
+    });
+  }
+  return restartInFlight;
 }
 
 /* Poll health; if the server is gone, restart it and reload the window so the
@@ -74,11 +115,24 @@ function startHealthWatch() {
   healthTimer = setInterval(async () => {
     if (!mainWindow) return;
     const before = serverInfo?.url;
-    const info = await ensureServer();
-    if (info.url !== before) {
-      mainWindow.loadURL(info.url);
+    try {
+      const info = await ensureServer();
+      if (info.url !== before) {
+        await mainWindow.loadURL(info.url);
+      }
+    } catch (error) {
+      clearInterval(healthTimer);
+      showStartupError(error);
+      app.quit();
     }
   }, 5000);
+}
+
+function showStartupError(error) {
+  const message = error?.code === "EADDRINUSE"
+    ? `Port ${STABLE_PORTS[0]} is in use. Close the other InnovaLearn window or the app using that port, then reopen InnovaLearn. Your saved notes are untouched.`
+    : `InnovaLearn could not start its local server. Your saved notes are untouched.\n\n${error instanceof Error ? error.message : String(error)}`;
+  dialog.showErrorBox("InnovaLearn could not open", message);
 }
 
 async function createWindow() {
@@ -117,10 +171,24 @@ async function createWindow() {
   void ensureServingIfProvisioned(binDir(), info.url);
 }
 
-app.whenReady().then(createWindow);
+app.on("second-instance", () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+});
+
+if (hasSingleInstanceLock) {
+  app.whenReady().then(createWindow).catch((error) => {
+    showStartupError(error);
+    app.quit();
+  });
+}
 
 app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  if (hasSingleInstanceLock && BrowserWindow.getAllWindows().length === 0) {
+    createWindow().catch(showStartupError);
+  }
 });
 
 app.on("window-all-closed", () => {

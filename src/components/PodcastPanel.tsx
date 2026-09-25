@@ -9,51 +9,58 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useApp } from "../lib/app";
-import { EngineError } from "../lib/engine/types";
 import { describeError, type ShownError } from "../lib/publik";
 import { ErrorNotice } from "./PublikNotice";
-import { contentFor, synthesizePodcastAudio, generatePodcastScript } from "../lib/generation";
+import { contentFor } from "../lib/generation";
+import { getPodcastJob, startPodcast, startPodcastAudio, usePodcastJob } from "../lib/podcastJobs";
 import type { Note, Podcast } from "../lib/types";
 
 type Length = Podcast["length"];
 
 const LENGTHS: { key: Length; label: string }[] = [
-  { key: "short", label: "Short" },
-  { key: "medium", label: "Medium" },
-  { key: "long", label: "Long" },
+  { key: "short", label: "Short · ~6 min" },
+  { key: "medium", label: "Medium · ~15 min" },
+  { key: "long", label: "Long · ~25 min" },
 ];
-
-/* Best-effort revoke — object URLs from a stale/superseded podcast are no
-   longer reachable from state, so leaking them just wastes memory, never
-   crashes; swallow any error. */
-function revoke(url: string | undefined) {
-  if (!url) return;
-  try {
-    URL.revokeObjectURL(url);
-  } catch {
-    /* ignore */
-  }
-}
 
 export default function PodcastPanel({ note }: { note: Note }) {
   const { repo, engine } = useApp();
+  const job = usePodcastJob(note.id);
 
   const [loaded, setLoaded] = useState(false);
-  const [podcast, setPodcast] = useState<Podcast | null>(null);
+  const [stored, setStored] = useState<Podcast | null>(null);
   const [length, setLength] = useState<Length>("short");
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
 
-  const [generating, setGenerating] = useState(false);
-  const [scriptError, setScriptError] = useState<ShownError | null>(null);
+  // A running (or just-finished) background job is newer than what's stored.
+  const podcast = job?.podcast ?? stored;
+  const generating = job?.status === "script";
+  const audioGenerating = job?.status === "audio";
+  const scriptError =
+    job?.status === "error" && job.error?.phase === "script"
+      ? describeError(job.error.cause, "Something went wrong writing the script. Please try again.")
+      : null;
+  const audioError: ShownError | null =
+    job?.status === "error" && job.error?.phase === "audio"
+      ? describeError(job.error.cause, "Something went wrong recording the audio. Please try again.")
+      : null;
+  const audioProgress = audioGenerating ? job?.progress ?? null : null;
+  const scriptProgress = generating ? job?.progress ?? null : null;
 
-  const [audioGenerating, setAudioGenerating] = useState(false);
-  const [audioError, setAudioError] = useState<ShownError | null>(null);
+  useEffect(() => {
+    if (!podcast?.audio) {
+      setAudioUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(podcast.audio);
+    setAudioUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [podcast?.audio]);
 
   // Load the most recent podcast for this note whenever the note changes.
   useEffect(() => {
     setLoaded(false);
-    setPodcast(null);
-    setScriptError(null);
-    setAudioError(null);
+    setStored(null);
     if (!repo) return;
     let alive = true;
     (async () => {
@@ -62,8 +69,9 @@ export default function PodcastPanel({ note }: { note: Note }) {
       const latest = list.length
         ? [...list].sort((a, b) => b.createdAt - a.createdAt)[0]
         : null;
-      setPodcast(latest);
-      if (latest) setLength(latest.length);
+      setStored(latest);
+      const current = getPodcastJob(note.id)?.podcast ?? latest;
+      if (current) setLength(current.length);
       setLoaded(true);
     })();
     return () => {
@@ -74,51 +82,22 @@ export default function PodcastPanel({ note }: { note: Note }) {
   const content = contentFor(note);
   const isEmpty = !content.trim();
   const ttsAvailable = engine?.capabilities().tts ?? false;
+  const audioFormat = podcast?.audio?.type === "audio/wav" ? "WAV" : "MP3";
+  const recordingLabel = audioProgress?.completed
+    ? `Recording voices ${audioProgress.completed}/${audioProgress.total}…`
+    : "Recording first voice…";
+  const writingLabel = scriptProgress?.total
+    ? `Writing the script ${scriptProgress.completed}/${scriptProgress.total}…`
+    : "Planning the episode…";
 
-  async function handleGenerate() {
-    if (!engine || generating) return;
-    setScriptError(null);
-    setGenerating(true);
-    try {
-      const result = await generatePodcastScript(engine, note, length);
-      if (repo) await repo.putPodcast(result);
-      setPodcast((prev) => {
-        revoke(prev?.audioUrl);
-        return result;
-      });
-    } catch (e) {
-      setScriptError(
-        e instanceof EngineError
-          ? describeError(e)
-          : { message: "Something went wrong writing the script. Please try again.", action: null },
-      );
-    } finally {
-      setGenerating(false);
-    }
+  function handleGenerate() {
+    if (!engine || generating || audioGenerating) return;
+    startPodcast({ engine, repo, note, length });
   }
 
-  async function handleGenerateAudio() {
+  function handleGenerateAudio() {
     if (!engine || !podcast || audioGenerating) return;
-    setAudioError(null);
-    setAudioGenerating(true);
-    try {
-      const blob = await synthesizePodcastAudio(engine, podcast);
-      const url = URL.createObjectURL(blob);
-      const updated: Podcast = { ...podcast, audioUrl: url };
-      if (repo) await repo.putPodcast(updated);
-      setPodcast((prev) => {
-        if (prev?.audioUrl !== url) revoke(prev?.audioUrl);
-        return updated;
-      });
-    } catch (e) {
-      setAudioError(
-        e instanceof EngineError
-          ? describeError(e)
-          : { message: "Something went wrong recording the audio. Please try again.", action: null },
-      );
-    } finally {
-      setAudioGenerating(false);
-    }
+    startPodcastAudio({ engine, repo, podcast });
   }
 
   return (
@@ -155,7 +134,7 @@ export default function PodcastPanel({ note }: { note: Note }) {
                 <button
                   key={l.key}
                   onClick={() => setLength(l.key)}
-                  disabled={generating}
+                  disabled={generating || audioGenerating}
                   className={`rounded-full px-4 py-1.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
                     length === l.key
                       ? "bg-accent text-white"
@@ -170,32 +149,32 @@ export default function PodcastPanel({ note }: { note: Note }) {
             {podcast ? (
               <button
                 onClick={handleGenerate}
-                disabled={!engine || generating}
+                disabled={!engine || generating || audioGenerating}
                 className="flex items-center gap-2 rounded-xl border border-edge bg-card px-4 py-2 text-sm font-semibold text-ink-dim shadow-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {generating ? (
+                {generating || audioGenerating ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : (
                   <Sparkles className="size-4" />
                 )}
-                {generating ? "Writing the script…" : "Regenerate"}
+                {audioGenerating ? recordingLabel : generating ? writingLabel : ttsAvailable ? "Regenerate podcast" : "Regenerate script"}
               </button>
             ) : (
               <button
                 onClick={handleGenerate}
-                disabled={!engine || generating}
+                disabled={!engine || generating || audioGenerating}
                 className={`flex items-center gap-2 rounded-xl px-6 py-3 font-display font-bold transition ${
-                  engine && !generating
+                  engine && !generating && !audioGenerating
                     ? "bg-accent text-white hover:bg-accent-hover"
                     : "cursor-not-allowed bg-accent-softer text-ink-faint"
                 }`}
               >
-                {generating ? (
+                {generating || audioGenerating ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : (
                   <Sparkles className="size-4" />
                 )}
-                {generating ? "Writing the script…" : "Generate podcast"}
+                {audioGenerating ? recordingLabel : generating ? writingLabel : ttsAvailable ? "Generate podcast" : "Generate script"}
               </button>
             )}
 
@@ -208,6 +187,12 @@ export default function PodcastPanel({ note }: { note: Note }) {
                   Set up your engine in Settings
                 </Link>{" "}
                 first.
+              </p>
+            )}
+
+            {(generating || audioGenerating) && (
+              <p className="text-sm text-ink-faint">
+                This keeps running in the background — feel free to switch tabs and come back.
               </p>
             )}
 
@@ -256,9 +241,9 @@ export default function PodcastPanel({ note }: { note: Note }) {
                   <h3 className="font-display font-bold">Audio</h3>
                 </div>
 
-                {ttsAvailable ? (
+                {ttsAvailable || audioUrl ? (
                   <div className="mt-4 flex flex-col gap-3">
-                    {!podcast.audioUrl && (
+                    {!audioUrl && ttsAvailable && (
                       <button
                         onClick={handleGenerateAudio}
                         disabled={audioGenerating}
@@ -273,52 +258,50 @@ export default function PodcastPanel({ note }: { note: Note }) {
                         ) : (
                           <Mic className="size-4" />
                         )}
-                        {audioGenerating
-                          ? "Recording voices…"
-                          : "Generate audio"}
+                        {audioGenerating ? recordingLabel : "Generate audio"}
                       </button>
                     )}
 
                     <ErrorNotice err={audioError} />
 
-                    {podcast.audioUrl && (
+                    {audioUrl && (
                       <div className="flex flex-col gap-3">
                         <audio
                           controls
-                          src={podcast.audioUrl}
+                          src={audioUrl}
                           className="w-full"
                         />
                         <div className="flex items-center gap-2">
                           <a
-                            href={podcast.audioUrl}
-                            download={`${note.title || "podcast"}.mp3`}
+                            href={audioUrl}
+                            download={`${note.title || "podcast"}.${audioFormat.toLowerCase()}`}
                             className="flex w-fit items-center gap-2 rounded-xl border border-edge bg-card px-4 py-2 text-sm font-semibold text-ink-dim shadow-soft hover:text-ink"
                           >
                             <Download className="size-4" />
-                            Download MP3
+                            Download {audioFormat}
                           </a>
-                          <button
-                            onClick={handleGenerateAudio}
-                            disabled={audioGenerating}
-                            className="flex items-center gap-2 rounded-xl border border-edge bg-card px-4 py-2 text-sm font-semibold text-ink-dim shadow-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            {audioGenerating ? (
-                              <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                              <Mic className="size-4" />
-                            )}
-                            {audioGenerating
-                              ? "Recording voices…"
-                              : "Regenerate audio"}
-                          </button>
+                          {ttsAvailable && (
+                            <button
+                              onClick={handleGenerateAudio}
+                              disabled={audioGenerating}
+                              className="flex items-center gap-2 rounded-xl border border-edge bg-card px-4 py-2 text-sm font-semibold text-ink-dim shadow-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              {audioGenerating ? (
+                                <Loader2 className="size-4 animate-spin" />
+                              ) : (
+                                <Mic className="size-4" />
+                              )}
+                              {audioGenerating ? recordingLabel : "Regenerate audio"}
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
                   </div>
                 ) : (
                   <p className="mt-3 text-sm text-ink-faint">
-                    Audio generation needs an OpenAI key or local Kokoro
-                    voices — the script is ready to read above.
+                    This engine cannot generate podcast audio. Add an OpenAI key in
+                    Settings to create a playable podcast. The script is ready above.
                   </p>
                 )}
               </div>

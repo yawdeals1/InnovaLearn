@@ -10,13 +10,39 @@ import { useApp } from "./lib/app";
 
 export default function App() {
   const location = useLocation();
-  const { ready, prefs } = useApp();
+  const { ready, prefs, dataError, continueOffline } = useApp();
 
   if (!ready) {
     return (
       <div className="flex h-full items-center justify-center gap-2.5 bg-bg text-ink-faint">
         <Loader2 className="size-5 animate-spin text-accent" />
         <span className="font-display">Loading InnovaLearn…</span>
+      </div>
+    );
+  }
+
+  if (dataError) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 bg-bg px-6 text-center text-ink">
+        <h1 className="font-display text-xl font-bold">Saved data could not be opened</h1>
+        <p>Your saved files have not been replaced.</p>
+        <p className="max-w-xl text-sm text-ink-faint">{dataError}</p>
+        <div className="mt-2 flex flex-wrap justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          >
+            Try again
+          </button>
+          <button
+            type="button"
+            onClick={continueOffline}
+            className="rounded-xl border border-edge bg-panel px-4 py-2 text-sm font-semibold text-ink-dim hover:text-ink"
+          >
+            Continue without saving
+          </button>
+        </div>
       </div>
     );
   }
